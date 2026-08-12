@@ -1,10 +1,8 @@
+using EmployeeLeaveManagement.Domain;
+
 namespace EmployeeLeaveManagement.Repository;
 
-public interface IRepository<T> where T : class
+public interface IRepository
 {
-    Task<T?> GetByIdAsync(int id);
-    Task<List<T>> GetAllAsync();
-    Task AddAsync(T entity);
-    void Update(T entity);
-    Task SaveChangesAsync();
+    Task<List<Employee>> SearchEmployeesAsync(string name);
 }

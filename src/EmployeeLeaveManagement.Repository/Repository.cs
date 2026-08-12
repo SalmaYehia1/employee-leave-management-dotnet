@@ -1,21 +1,24 @@
+using EmployeeLeaveManagement.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace EmployeeLeaveManagement.Repository;
 
-public class Repository<T> : IRepository<T> where T : class
+public class Repository : IRepository
 {
     private readonly AppDbContext _context;
-    private readonly DbSet<T> _dbSet;
 
     public Repository(AppDbContext context)
     {
         _context = context;
-        _dbSet = context.Set<T>();
     }
-
-    public async Task<T?> GetByIdAsync(int id) => await _dbSet.FindAsync(id);
-    public async Task<List<T>> GetAllAsync() => await _dbSet.ToListAsync();
-    public async Task AddAsync(T entity) => await _dbSet.AddAsync(entity);
-    public void Update(T entity) => _dbSet.Update(entity);
-    public async Task SaveChangesAsync() => await _context.SaveChangesAsync();
+//searching by name in the middle , first , last 
+ public async Task<List<Employee>> SearchEmployeesAsync(string name)
+{
+    return await _context.Employees
+        .Where(e =>
+            e.FirstName.Contains(name) ||
+            e.MiddleName.Contains(name) ||
+            e.LastName.Contains(name))
+        .ToListAsync();
+}
 }
