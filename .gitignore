@@ -1,78 +1,31 @@
-## .NET / Visual Studio / Rider / VS Code
-
-# Build results
 [Bb]in/
 [Oo]bj/
 [Oo]ut/
 [Ll]og/
 [Ll]ogs/
-
-# User-specific files
 *.user
 *.userosscache
 *.suo
 *.userprefs
-
-# Visual Studio
 .vs/
-*.vspscc
-*.vssscc
-
-# Rider
 .idea/
-*.sln.iml
-
-# VS Code
 .vscode/
-
-# Build artifacts / publish output
-[Dd]ebug/
-[Rr]elease/
-x64/
-x86/
-build/
-bld/
-[Bb]in/
-[Oo]bj/
-msbuild.log
-msbuild.err
-msbuild.wrn
-
-# NuGet
 *.nupkg
 **/[Pp]ackages/*
-!**/[Pp]ackages/build/
-*.nuget.props
-*.nuget.targets
-
-# EF Core
 *.mdf
 *.ldf
 *.ndf
-
-# SQLite local dev DB (adjust/remove if you commit seed .db files intentionally)
 *.db
 *.db-shm
 *.db-wal
-
-# ASP.NET Core secrets
 appsettings.Development.json
 appsettings.Local.json
 secrets.json
-
-# OS files
 .DS_Store
 Thumbs.db
-
-# Test results
 [Tt]est[Rr]esult*/
 coverage/
 *.trx
-
-# Rider/ReSharper
 _ReSharper*/
-*.[Rr]e[Ss]harper
 *.DotSettings.user
-
-# Environment
 .env
