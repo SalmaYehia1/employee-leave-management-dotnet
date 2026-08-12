@@ -3,15 +3,19 @@ namespace EmployeeLeaveManagement.Domain;
 public class VacationRequest
 {
     public int Id { get; set; }
+
+    // Employee
     public int EmployeeId { get; set; }
     public Employee Employee { get; set; } = null!;
+
+    // Vacation type
     public int VacationTypeId { get; set; }
     public VacationType VacationType { get; set; } = null!;
+
+    // Vacation dates
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
     public int DaysRequested { get; set; }
-    public VacationRequestStatus Status { get; set; } = VacationRequestStatus.Approved;
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-}
 
-public enum VacationRequestStatus { Pending, Approved, Rejected }
+      public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
