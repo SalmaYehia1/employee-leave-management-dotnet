@@ -21,8 +21,8 @@ public class AppDbContext : DbContext
 
         // Requirement 2 & 3: Seed predefined Vacation Types with default balances
         modelBuilder.Entity<VacationType>().HasData(
-            new VacationType { Id = 1, Name = "Casual", DefaultDays = 7 },
-            new VacationType { Id = 2, Name = "Schedule", DefaultDays = 14 }
+            new VacationType { Id = 1, Name = "Casual", DefaultAllowance = 7 },
+            new VacationType { Id = 2, Name = "Schedule", DefaultAllowance = 14 }
         );
 
         // Note 1: Seed mandatory initial skill "ASP.NET"
