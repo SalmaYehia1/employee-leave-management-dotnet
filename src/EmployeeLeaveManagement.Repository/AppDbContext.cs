@@ -19,15 +19,7 @@ public class AppDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.Entity<VacationType>().HasData(
-            new VacationType { Id = 1, Name = "Casual", DefaultAllowance = 7 },
-            new VacationType { Id = 2, Name = "Schedule", DefaultAllowance = 14 }
-        );
-
-        modelBuilder.Entity<Skill>().HasData(
-            new Skill { Id = 1, Name = "ASP.NET" }
-        );
-
+        // Keep this! This is schema configuration (a unique constraint), not data seeding.
         modelBuilder.Entity<EmployeeVacationBalance>()
             .HasIndex(b => new { b.EmployeeId, b.VacationTypeId })
             .IsUnique();
