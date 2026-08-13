@@ -28,8 +28,18 @@ public class EmployeeService : IEmployeeService
                 .ThenInclude(r => r.VacationType)
             .FirstOrDefaultAsync(e => e.Id == id);
 
-    public async Task CreateAsync(Employee employee)
+    public async Task<Employee> CreateEmployeeAsync(string firstName, string middleName, string lastName, string? email, int genderTypeId, DateTime birthdate)
     {
+        var employee = new Employee
+        {
+            FirstName = firstName,
+            MiddleName = middleName,
+            LastName = lastName,
+            Email = email,
+            GenderTypeId = genderTypeId,
+            Birthdate = birthdate
+        };
+
         var vacationTypes = await _context.VacationTypes.ToListAsync();
         foreach (var type in vacationTypes)
         {
@@ -40,8 +50,18 @@ public class EmployeeService : IEmployeeService
                 Used = 0
             });
         }
+
         _context.Employees.Add(employee);
         await _context.SaveChangesAsync();
+
+        await _hubContext.Clients.All.SendAsync("EmployeeCreated", new
+        {
+            id = employee.Id,
+            fullName = $"{employee.FirstName} {employee.MiddleName} {employee.LastName}",
+            email = employee.Email
+        });
+
+        return employee;
     }
 
     public async Task UpdateAsync(Employee employee)
@@ -55,27 +75,57 @@ public class EmployeeService : IEmployeeService
         if (string.IsNullOrWhiteSpace(name))
             return await GetAllAsync();
 
-        return await _context.Employees
+        var searchLower = name.Trim().ToLower();
+        var terms = searchLower.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        var query = _context.Employees
             .Include(e => e.VacationBalances)
-            .Where(e => e.FirstName.Contains(name)
-                     || e.MiddleName.Contains(name)
-                     || e.LastName.Contains(name))
-            .ToListAsync();
+            .AsQueryable();
+
+        foreach (var term in terms)
+        {
+            query = query.Where(e =>
+                e.FirstName.Contains(term)
+                || e.MiddleName.Contains(term)
+                || e.LastName.Contains(term));
+        }
+
+        var matches = await query.ToListAsync();
+
+        // Rank results so the best matches float to the top, like a real search box
+        return matches
+            .Select(e => new { Employee = e, Score = ScoreMatch(e, searchLower) })
+            .OrderByDescending(x => x.Score)
+            .ThenBy(x => x.Employee.FirstName)
+            .Select(x => x.Employee)
+            .ToList();
+    }
+
+    private static int ScoreMatch(Employee e, string searchLower)
+    {
+        var fullName = $"{e.FirstName} {e.MiddleName} {e.LastName}".ToLower().Trim();
+
+        if (fullName == searchLower) return 100;                 // exact full name match
+        if (fullName.StartsWith(searchLower)) return 80;          // name starts with search
+        if (fullName.Contains(searchLower)) return 60;            // search appears as a whole phrase
+        if (e.FirstName.ToLower().StartsWith(searchLower)
+            || e.LastName.ToLower().StartsWith(searchLower)) return 50; // one field starts with it
+        return 40;                                                 // matched, but weaker relevance
     }
 
     public async Task<List<GenderType>> GetGenderTypesAsync() =>
         await _context.GenderTypes.ToListAsync();
 
-    public async Task<bool> UpdateEmployeeWithBalancesAsync(
+    public async Task<(bool Success, bool ConcurrencyConflict)> UpdateEmployeeWithBalancesAsync(
         int id, string firstName, string middleName, string lastName,
         string? email, int genderTypeId, DateTime birthdate,
-        List<int> balanceIds, List<int> balances, List<int> useds)
+        List<int> balanceIds, List<int> balances, List<int> useds, List<string> rowVersions)
     {
         var employee = await _context.Employees
             .Include(e => e.VacationBalances)
             .FirstOrDefaultAsync(e => e.Id == id);
 
-        if (employee == null) return false;
+        if (employee == null) return (false, false);
 
         employee.FirstName = firstName;
         employee.MiddleName = middleName;
@@ -87,14 +137,26 @@ public class EmployeeService : IEmployeeService
         for (int i = 0; i < balanceIds.Count; i++)
         {
             var balance = employee.VacationBalances.FirstOrDefault(b => b.Id == balanceIds[i]);
-            if (balance != null)
+            if (balance == null) continue;
+
+            balance.Balance = balances[i];
+            balance.Used = useds[i];
+
+            if (i < rowVersions.Count)
             {
-                balance.Balance = balances[i];
-                balance.Used = useds[i];
+                _context.Entry(balance).Property(b => b.RowVersion).OriginalValue =
+                    Convert.FromBase64String(rowVersions[i]);
             }
         }
 
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return (false, true);
+        }
 
         await _hubContext.Clients.All.SendAsync("EmployeeUpdated", new
         {
@@ -116,6 +178,6 @@ public class EmployeeService : IEmployeeService
                 newUsed = b.Used
             });
         }
-        return true;
+        return (true, false);
     }
 }

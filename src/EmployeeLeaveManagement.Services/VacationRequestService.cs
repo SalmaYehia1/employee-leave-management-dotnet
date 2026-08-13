@@ -1,8 +1,8 @@
+using Microsoft.EntityFrameworkCore;
 using EmployeeLeaveManagement.Domain;
 using EmployeeLeaveManagement.Repository;
 using EmployeeLeaveManagement.Services.Factories;
 using EmployeeLeaveManagement.Services.Helpers;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.SignalR;
 using EmployeeLeaveManagement.Services.Hubs;
 
@@ -64,6 +64,16 @@ public class VacationRequestService : IVacationRequestService
             newUsed = balance.Used
         });
 
+        await _hubContext.Clients.All.SendAsync("VacationRequestAdded", new
+        {
+            employeeId,
+            vacationTypeName = balance.VacationType.Name,
+            startDate = request.StartDate.ToShortDateString(),
+            endDate = request.EndDate.ToShortDateString(),
+            daysRequested = request.DaysRequested,
+            requestedOn = request.CreatedAt.ToShortDateString()
+        });
+
         return (true, null);
     }
 
@@ -89,6 +99,13 @@ public class VacationRequestService : IVacationRequestService
             });
         }
         await _context.SaveChangesAsync();
+
+        await _hubContext.Clients.All.SendAsync("VacationTypeAdded", new
+        {
+            id = vacationType.Id,
+            name = vacationType.Name,
+            defaultAllowance = vacationType.DefaultAllowance
+        });
     }
 
     public async Task<List<VacationType>> GetAllVacationTypesAsync() =>
@@ -105,6 +122,14 @@ public class VacationRequestService : IVacationRequestService
         type.Name = name;
         type.DefaultAllowance = defaultAllowance;
         await _context.SaveChangesAsync();
+
+        // NEW: Broadcast when a vacation type's details are edited!
+        await _hubContext.Clients.All.SendAsync("VacationTypeUpdated", new
+        {
+            id = type.Id,
+            name = type.Name,
+            defaultAllowance = type.DefaultAllowance
+        });
     }
 
     public async Task<List<string>> GetWeekendDaysAsync() =>
@@ -112,13 +137,32 @@ public class VacationRequestService : IVacationRequestService
 
     public async Task UpdateWeekendDaysAsync(List<string> dayNames)
     {
-        var existing = await _context.WeekendDays.ToListAsync();
-        _context.WeekendDays.RemoveRange(existing);
+        var desired = dayNames.Distinct().ToHashSet();
 
-        foreach (var day in dayNames)
+        await using var transaction = await _context.Database
+            .BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        try
         {
-            _context.WeekendDays.Add(new WeekendDay { DayName = day });
+            var existing = await _context.WeekendDays.ToListAsync();
+            var existingNames = existing.Select(w => w.DayName).ToHashSet();
+
+            var toRemove = existing.Where(w => !desired.Contains(w.DayName)).ToList();
+            var toAdd = desired.Where(d => !existingNames.Contains(d))
+                .Select(d => new WeekendDay { DayName = d })
+                .ToList();
+
+            if (toRemove.Count > 0) _context.WeekendDays.RemoveRange(toRemove);
+            if (toAdd.Count > 0) _context.WeekendDays.AddRange(toAdd);
+
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+            
+            await _hubContext.Clients.All.SendAsync("WeekendDaysUpdated", desired.ToList());
         }
-        await _context.SaveChangesAsync();
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
     }
 }

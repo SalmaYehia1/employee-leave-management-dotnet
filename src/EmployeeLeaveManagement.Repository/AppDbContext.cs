@@ -24,5 +24,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<EmployeeVacationBalance>()
             .HasIndex(b => new { b.EmployeeId, b.VacationTypeId })
             .IsUnique();
-    }
-}
+
+     modelBuilder.Entity<EmployeeVacationBalance>()
+    .Property(b => b.RowVersion)
+    .IsRowVersion();
+}}

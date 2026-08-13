@@ -6,12 +6,12 @@ public interface IEmployeeService
 {
     Task<List<Employee>> GetAllAsync();
     Task<Employee?> GetByIdAsync(int id);
-    Task CreateAsync(Employee employee);
+    Task<Employee> CreateEmployeeAsync(string firstName, string middleName, string lastName, string? email, int genderTypeId, DateTime birthdate);
     Task UpdateAsync(Employee employee);
     Task<List<Employee>> SearchEmployeesAsync(string name);
     Task<List<GenderType>> GetGenderTypesAsync();
-    Task<bool> UpdateEmployeeWithBalancesAsync(
+    Task<(bool Success, bool ConcurrencyConflict)> UpdateEmployeeWithBalancesAsync(
         int id, string firstName, string middleName, string lastName,
         string? email, int genderTypeId, DateTime birthdate,
-        List<int> balanceIds, List<int> balances, List<int> useds);
+        List<int> balanceIds, List<int> balances, List<int> useds, List<string> rowVersions);
 }

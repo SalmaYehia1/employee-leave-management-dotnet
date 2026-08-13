@@ -1,0 +1,46 @@
+@model app1.Dtos.CreateEmployeeDto
+@{
+    var genderTypes = ViewData["GenderTypes"] as List<EmployeeLeaveManagement.Domain.GenderType>;
+}
+<h2>Add New Employee</h2>
+
+@if (!ViewData.ModelState.IsValid)
+{
+    <div style="color:red">
+        @foreach (var err in ViewData.ModelState.Values.SelectMany(v => v.Errors))
+        {
+            <p>@err.ErrorMessage</p>
+        }
+    </div>
+}
+
+<form method="post">
+    <label>First Name</label>
+    <input type="text" name="FirstName" value="@Model?.FirstName" required /><br />
+
+    <label>Middle Name</label>
+    <input type="text" name="MiddleName" value="@Model?.MiddleName" /><br />
+
+    <label>Last Name</label>
+    <input type="text" name="LastName" value="@Model?.LastName" required /><br />
+
+    <label>Email</label>
+    <input type="email" name="Email" value="@Model?.Email" /><br />
+
+    <label>Gender</label>
+    <select name="GenderTypeId">
+        @foreach (var g in genderTypes!)
+        {
+            <option value="@g.Id">@g.Name</option>
+        }
+    </select><br />
+
+    <label>Birthdate</label>
+    <input type="date" name="Birthdate" required /><br />
+
+    <p><em>Vacation balances will be created automatically using each vacation type's default allowance.</em></p>
+
+    <button type="submit">Create Employee</button>
+</form>
+
+<a asp-action="Index">Back to list</a>

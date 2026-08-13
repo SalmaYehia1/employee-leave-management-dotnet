@@ -26,4 +26,5 @@ public class EditEmployeeDto
     public List<int> BalanceIds { get; set; } = new();
     public List<int> Balances { get; set; } = new();
     public List<int> Useds { get; set; } = new();
+    public List<string> RowVersions { get; set; } = new();
 }

@@ -1,38 +1,46 @@
 @model EmployeeLeaveManagement.Domain.Employee
 
-<h2 data-employee-name="@Model.Id">@Model.FullName</h2>
-<p>Email: <span data-employee-email="@Model.Id">@Model.Email</span></p>
-<p>Birthdate: <span data-employee-birthdate="@Model.Id">@Model.Birthdate.ToShortDateString()</span></p>
+<div data-employee-id="@Model.Id">
 
-<a asp-action="Edit" asp-route-id="@Model.Id">Edit Employee</a> |
+<h2>@Model.FullName</h2>
+<p>Email: @Model.Email</p>
+<p>Birthdate: @Model.Birthdate.ToShortDateString()</p>
+
 <a asp-controller="VacationRequest" asp-action="Create" asp-route-employeeId="@Model.Id">Add Vacation Request</a>
 
 <h3>Vacation Balances</h3>
-<table border="1">
-    <tr>
-        <th>Vacation Type</th>
-        <th>Balance</th>
-        <th>Used</th>
-    </tr>
+<table border="1" id="balances-table">
+    <thead>
+        <tr>
+            <th>Vacation Type</th>
+            <th>Balance</th>
+            <th>Used</th>
+        </tr>
+    </thead>
+    <tbody>
     @foreach (var b in Model.VacationBalances)
     {
-        <tr>
+        <tr data-vacation-type-id="@b.VacationTypeId">
             <td>@b.VacationType.Name</td>
-            <td data-balance-employee="@Model.Id" data-balance-type="@b.VacationTypeId">@b.Balance</td>
-            <td data-used-employee="@Model.Id" data-used-type="@b.VacationTypeId">@b.Used</td>
+            <td class="balance-cell">@b.Balance</td>
+            <td class="used-cell">@b.Used</td>
         </tr>
     }
+    </tbody>
 </table>
 
 <h3>Vacation Request History</h3>
-<table border="1">
-    <tr>
-        <th>Type</th>
-        <th>Start</th>
-        <th>End</th>
-        <th>Days</th>
-        <th>Requested On</th>
-    </tr>
+<table border="1" id="history-table">
+    <thead>
+        <tr>
+            <th>Type</th>
+            <th>Start</th>
+            <th>End</th>
+            <th>Days</th>
+            <th>Requested On</th>
+        </tr>
+    </thead>
+    <tbody>
     @foreach (var r in Model.VacationRequests.OrderByDescending(r => r.CreatedAt))
     {
         <tr>
@@ -43,36 +51,8 @@
             <td>@r.CreatedAt.ToShortDateString()</td>
         </tr>
     }
+    </tbody>
 </table>
 
 <a asp-action="Index">Back to list</a>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
-<script>
-    const connection = new signalR.HubConnectionBuilder()
-        .withUrl("/vacationHub")
-        .withAutomaticReconnect()
-        .build();
-
-    connection.on("BalanceUpdated", function (data) {
-        const balanceEl = document.querySelector(
-            `[data-balance-employee="${data.employeeId}"][data-balance-type="${data.vacationTypeId}"]`
-        );
-        const usedEl = document.querySelector(
-            `[data-used-employee="${data.employeeId}"][data-used-type="${data.vacationTypeId}"]`
-        );
-        if (balanceEl) balanceEl.textContent = data.newBalance;
-        if (usedEl) usedEl.textContent = data.newUsed;
-    });
-
-    connection.on("EmployeeUpdated", function (data) {
-        const nameEl = document.querySelector(`[data-employee-name="${data.employeeId}"]`);
-        const emailEl = document.querySelector(`[data-employee-email="${data.employeeId}"]`);
-        if (nameEl) nameEl.textContent = data.firstName + " " + data.middleName + " " + data.lastName;
-        if (emailEl) emailEl.textContent = data.email;
-    });
-
-    connection.start().catch(function (err) {
-        console.error(err.toString());
-    });
-</script>
+</div>
