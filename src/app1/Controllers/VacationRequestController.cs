@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
 using EmployeeLeaveManagement.Services;
-using EmployeeLeaveManagement.Repository;
 using Microsoft.EntityFrameworkCore;
 using app1.Dtos;
 
@@ -9,18 +8,16 @@ namespace app1.Controllers;
 public class VacationRequestController : Controller
 {
     private readonly IVacationRequestService _vacationRequestService;
-    private readonly AppDbContext _context;
 
-    public VacationRequestController(IVacationRequestService vacationRequestService, AppDbContext context)
+    public VacationRequestController(IVacationRequestService vacationRequestService)
     {
         _vacationRequestService = vacationRequestService;
-        _context = context;
     }
 
     public async Task<IActionResult> Create(int employeeId)
     {
         ViewData["EmployeeId"] = employeeId;
-        ViewData["VacationTypes"] = await _context.VacationTypes.ToListAsync();
+        ViewData["VacationTypes"] = await _vacationRequestService.GetAllVacationTypesAsync();
         return View();
     }
 
@@ -30,7 +27,7 @@ public class VacationRequestController : Controller
         if (!ModelState.IsValid)
         {
             ViewData["EmployeeId"] = dto.EmployeeId;
-            ViewData["VacationTypes"] = await _context.VacationTypes.ToListAsync();
+            ViewData["VacationTypes"] = await _vacationRequestService.GetAllVacationTypesAsync();
             return View();
         }
 
@@ -41,7 +38,7 @@ public class VacationRequestController : Controller
         {
             ModelState.AddModelError("", error ?? "Request failed.");
             ViewData["EmployeeId"] = dto.EmployeeId;
-            ViewData["VacationTypes"] = await _context.VacationTypes.ToListAsync();
+            ViewData["VacationTypes"] = await _vacationRequestService.GetAllVacationTypesAsync();
             return View();
         }
         return RedirectToAction("Details", "Employee", new { id = dto.EmployeeId });
