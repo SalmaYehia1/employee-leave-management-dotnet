@@ -1,0 +1,15 @@
+@model List<EmployeeLeaveManagement.Domain.Employee>
+
+<h2>Employees</h2>
+
+<form method="get" asp-action="Index">
+    <input type="text" name="searchTerm" placeholder="Search by name..." value="@ViewData["SearchTerm"]" />
+    <button type="submit">Search</button>
+</form>
+
+<ul>
+@foreach (var emp in Model)
+{
+    <li>@emp.FullName - @emp.Email</li>
+}
+</ul>

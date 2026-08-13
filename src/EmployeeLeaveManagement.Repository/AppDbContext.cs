@@ -10,6 +10,7 @@ public class AppDbContext : DbContext
     }
 
     public DbSet<Employee> Employees { get; set; } = null!;
+    public DbSet<GenderType> GenderTypes { get; set; } = null!;
     public DbSet<VacationType> VacationTypes { get; set; } = null!;
     public DbSet<EmployeeVacationBalance> EmployeeVacationBalances { get; set; } = null!;
     public DbSet<VacationRequest> VacationRequests { get; set; } = null!;

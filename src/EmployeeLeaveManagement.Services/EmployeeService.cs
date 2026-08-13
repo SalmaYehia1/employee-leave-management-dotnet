@@ -1,19 +1,58 @@
 using EmployeeLeaveManagement.Domain;
 using EmployeeLeaveManagement.Repository;
+using Microsoft.EntityFrameworkCore;
 
 namespace EmployeeLeaveManagement.Services;
 
 public class EmployeeService : IEmployeeService
 {
-    private readonly IRepository _repository;
+    private readonly AppDbContext _context;
 
-    public EmployeeService(IRepository repository)
+    public EmployeeService(AppDbContext context)
     {
-        _repository = repository;
+        _context = context;
     }
 
+    public async Task<List<Employee>> GetAllAsync() =>
+        await _context.Employees.Include(e => e.VacationBalances).ToListAsync();
+
+    public async Task<Employee?> GetByIdAsync(int id) =>
+        await _context.Employees
+            .Include(e => e.VacationBalances)
+                .ThenInclude(b => b.VacationType)
+            .FirstOrDefaultAsync(e => e.Id == id);
+
+    public async Task CreateAsync(Employee employee)
+    {
+        var vacationTypes = await _context.VacationTypes.ToListAsync();
+        foreach (var type in vacationTypes)
+        {
+            employee.VacationBalances.Add(new EmployeeVacationBalance
+            {
+                VacationTypeId = type.Id,
+                Balance = type.DefaultAllowance,
+                Used = 0
+            });
+        }
+        _context.Employees.Add(employee);
+        await _context.SaveChangesAsync();
+    }
+
+    public async Task UpdateAsync(Employee employee)
+    {
+        _context.Employees.Update(employee);
+        await _context.SaveChangesAsync();
+    }
     public async Task<List<Employee>> SearchEmployeesAsync(string name)
-    {
-        return await _repository.SearchEmployeesAsync(name);
-    }
+{
+    if (string.IsNullOrWhiteSpace(name))
+        return await GetAllAsync();
+
+    return await _context.Employees
+        .Include(e => e.VacationBalances)
+        .Where(e => e.FirstName.Contains(name)
+                 || e.MiddleName.Contains(name)
+                 || e.LastName.Contains(name))
+        .ToListAsync();
+}
 }
