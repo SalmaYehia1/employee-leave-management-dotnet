@@ -2,6 +2,8 @@
 
 <h2>Employees</h2>
 
+<a asp-controller="VacationRequest" asp-action="CreateForAll">Add Vacation for All Employees</a>
+
 <form method="get" asp-action="Index">
     <input type="text" name="searchTerm" placeholder="Search by name..." value="@ViewData["SearchTerm"]" />
     <button type="submit">Search</button>
@@ -10,6 +12,6 @@
 <ul>
 @foreach (var emp in Model)
 {
-    <li>@emp.FullName - @emp.Email</li>
+    <li><a asp-action="Details" asp-route-id="@emp.Id">@emp.FullName</a> - @emp.Email</li>
 }
 </ul>

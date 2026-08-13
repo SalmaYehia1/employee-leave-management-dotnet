@@ -20,6 +20,8 @@ public class EmployeeService : IEmployeeService
         await _context.Employees
             .Include(e => e.VacationBalances)
                 .ThenInclude(b => b.VacationType)
+            .Include(e => e.VacationRequests)
+                .ThenInclude(r => r.VacationType)
             .FirstOrDefaultAsync(e => e.Id == id);
 
     public async Task CreateAsync(Employee employee)
@@ -43,16 +45,17 @@ public class EmployeeService : IEmployeeService
         _context.Employees.Update(employee);
         await _context.SaveChangesAsync();
     }
-    public async Task<List<Employee>> SearchEmployeesAsync(string name)
-{
-    if (string.IsNullOrWhiteSpace(name))
-        return await GetAllAsync();
 
-    return await _context.Employees
-        .Include(e => e.VacationBalances)
-        .Where(e => e.FirstName.Contains(name)
-                 || e.MiddleName.Contains(name)
-                 || e.LastName.Contains(name))
-        .ToListAsync();
-}
+    public async Task<List<Employee>> SearchEmployeesAsync(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return await GetAllAsync();
+
+        return await _context.Employees
+            .Include(e => e.VacationBalances)
+            .Where(e => e.FirstName.Contains(name)
+                     || e.MiddleName.Contains(name)
+                     || e.LastName.Contains(name))
+            .ToListAsync();
+    }
 }

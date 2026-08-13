@@ -1,3 +1,4 @@
+
 namespace EmployeeLeaveManagement.Domain;
 
 public class VacationType

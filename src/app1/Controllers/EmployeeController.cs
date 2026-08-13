@@ -1,4 +1,3 @@
-// Controllers/EmployeeController.cs
 using Microsoft.AspNetCore.Mvc;
 using EmployeeLeaveManagement.Services;
 
@@ -21,5 +20,12 @@ public class EmployeeController : Controller
 
         ViewData["SearchTerm"] = searchTerm;
         return View(employees);
+    }
+
+    public async Task<IActionResult> Details(int id)
+    {
+        var employee = await _employeeService.GetByIdAsync(id);
+        if (employee == null) return NotFound();
+        return View(employee);
     }
 }

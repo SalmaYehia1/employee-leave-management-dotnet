@@ -1,16 +1,9 @@
-﻿<!-- Views/Employee/Index.cshtml -->
-@model List<EmployeeLeaveManagement.Domain.Employee>
-
-<h2>Employees</h2>
-
-<form method="get" asp-action="Index">
-    <input type="text" name="searchTerm" placeholder="Search by name..." value="@ViewData["SearchTerm"]" />
-    <button type="submit">Search</button>
-</form>
-
-<ul>
-@foreach (var emp in Model)
-{
-    <li>@emp.FullName — @emp.Email</li>
+@{
+    ViewData["Title"] = "Home";
 }
-</ul>
+
+<div class="text-center">
+    <h1 class="display-4">Employee Leave Management</h1>
+    <p>Welcome, HR. Use the menu to manage employees and vacation requests.</p>
+    <a asp-controller="Employee" asp-action="Index" class="btn btn-primary">View Employees</a>
+</div>

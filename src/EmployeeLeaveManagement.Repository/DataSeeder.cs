@@ -70,6 +70,37 @@ public static class DataSeeder
                 await context.Employees.AddRangeAsync(newItems);
             }
         }
+        await context.SaveChangesAsync();
+
+        // 5. Seed sample Vacation Requests for the first 5 employees
+        if (!await context.VacationRequests.AnyAsync())
+        {
+            var sampleEmployees = await context.Employees.Take(5).ToListAsync();
+            var casualType = await context.VacationTypes.FirstOrDefaultAsync(v => v.Name == "Casual");
+            if (casualType != null)
+            {
+                foreach (var emp in sampleEmployees)
+                {
+                    var balance = await context.EmployeeVacationBalances
+                        .FirstOrDefaultAsync(b => b.EmployeeId == emp.Id && b.VacationTypeId == casualType.Id);
+                    if (balance != null && balance.Balance >= 2)
+                    {
+                        var start = DateTime.Today.AddDays(-10);
+                        var end = start.AddDays(1);
+                        context.VacationRequests.Add(new VacationRequest
+                        {
+                            EmployeeId = emp.Id,
+                            VacationTypeId = casualType.Id,
+                            StartDate = start,
+                            EndDate = end,
+                            DaysRequested = 2
+                        });
+                        balance.Used += 2;
+                        balance.Balance -= 2;
+                    }
+                }
+            }
+        }
 
         if (context.ChangeTracker.HasChanges())
         {

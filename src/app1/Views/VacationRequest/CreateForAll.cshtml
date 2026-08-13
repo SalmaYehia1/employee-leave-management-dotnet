@@ -1,0 +1,37 @@
+@{
+    var vacationTypes = ViewData["VacationTypes"] as List<EmployeeLeaveManagement.Domain.VacationType>;
+    var errors = ViewData["Errors"] as List<string>;
+}
+<h2>Add Vacation Request for All Employees</h2>
+
+@if (ViewData["SuccessCount"] != null)
+{
+    <p>Applied to @ViewData["SuccessCount"] employees successfully.</p>
+    @if (errors != null && errors.Any())
+    {
+        <div style="color:red">
+            <p>Failed for:</p>
+            <ul>
+                @foreach (var e in errors) { <li>@e</li> }
+            </ul>
+        </div>
+    }
+}
+
+<form method="post">
+    <label>Vacation Type</label>
+    <select name="vacationTypeId">
+        @foreach (var vt in vacationTypes!)
+        {
+            <option value="@vt.Id">@vt.Name</option>
+        }
+    </select>
+
+    <label>Start Date</label>
+    <input type="date" name="startDate" required />
+
+    <label>End Date</label>
+    <input type="date" name="endDate" required />
+
+    <button type="submit">Apply to All Employees</button>
+</form>
