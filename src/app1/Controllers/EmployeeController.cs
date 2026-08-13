@@ -52,7 +52,7 @@ public class EmployeeController : ControllerBase
 
         var (success, conflict) = await _employeeService.UpdateEmployeeWithBalancesAsync(
             dto.Id, dto.FirstName, dto.MiddleName, dto.LastName, dto.Email,
-            dto.GenderTypeId, dto.Birthdate, dto.RowVersion, dto.BalanceIds, dto.Balances, dto.Useds, dto.RowVersions);
+            dto.GenderTypeId, dto.Birthdate, dto.BalanceIds, dto.Balances, dto.Useds, dto.RowVersions);
 
         if (!success)
         {
@@ -60,6 +60,6 @@ public class EmployeeController : ControllerBase
             return NotFound();
         }
 
-        return NoContent(); // 204 No Content for successful update
+        return NoContent();
     }
 }

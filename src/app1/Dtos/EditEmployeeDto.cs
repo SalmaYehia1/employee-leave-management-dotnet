@@ -23,6 +23,8 @@ public class EditEmployeeDto
     [Required]
     public DateTime Birthdate { get; set; }
 
+    public string RowVersion { get; set; } = string.Empty;
+
     public List<int> BalanceIds { get; set; } = new();
     public List<int> Balances { get; set; } = new();
     public List<int> Useds { get; set; } = new();

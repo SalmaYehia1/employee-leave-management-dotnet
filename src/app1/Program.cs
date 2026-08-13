@@ -3,14 +3,19 @@ using EmployeeLeaveManagement.Services.Hubs;
 using EmployeeLeaveManagement.Repository;
 using EmployeeLeaveManagement.Services;
 using EmployeeLeaveManagement.Services.Factories;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// API Controllers instead of Views
-builder.Services.AddControllers();
+// API Controllers with ReferenceHandler to ignore object cycles
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
+    });
+
 builder.Services.AddSignalR();
 
-// 1. SWAGGER SETUP: Generates the API documentation
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -31,9 +36,7 @@ using (var scope = app.Services.CreateScope())
     {
         var context = services.GetRequiredService<AppDbContext>();
         var env = services.GetRequiredService<IWebHostEnvironment>();
-
         await context.Database.MigrateAsync();
-
         var seedFolder = Path.Combine(env.ContentRootPath, "SeedData");
         await DataSeeder.SeedAsync(context, seedFolder);
     }
@@ -44,7 +47,6 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
-// 2. SWAGGER SETUP: Enables the visual testing UI in your browser
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -55,10 +57,7 @@ app.UseHttpsRedirection();
 app.UseRouting();
 app.UseAuthorization();
 
-// Map real-time SignalR Hub
 app.MapHub<VacationHub>("/vacationHub");
-
-// Map API Controllers
 app.MapControllers(); 
 
 app.Run();
