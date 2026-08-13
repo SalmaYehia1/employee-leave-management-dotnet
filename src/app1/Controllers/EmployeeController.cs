@@ -4,7 +4,9 @@ using app1.Dtos;
 
 namespace app1.Controllers;
 
-public class EmployeeController : Controller
+[ApiController]
+[Route("api/[controller]")]
+public class EmployeeController : ControllerBase
 {
     private readonly IEmployeeService _employeeService;
 
@@ -13,88 +15,51 @@ public class EmployeeController : Controller
         _employeeService = employeeService;
     }
 
-    public async Task<IActionResult> Index(string? searchTerm)
+    [HttpGet]
+    public async Task<IActionResult> GetAll([FromQuery] string? searchTerm)
     {
         var employees = string.IsNullOrWhiteSpace(searchTerm)
             ? await _employeeService.GetAllAsync()
             : await _employeeService.SearchEmployeesAsync(searchTerm);
 
-        ViewData["SearchTerm"] = searchTerm;
-        return View(employees);
+        return Ok(employees);
     }
 
-    // Called live, as-you-type, via fetch() - returns just the list HTML fragment
-    public async Task<IActionResult> Search(string? searchTerm)
-    {
-        var employees = string.IsNullOrWhiteSpace(searchTerm)
-            ? await _employeeService.GetAllAsync()
-            : await _employeeService.SearchEmployeesAsync(searchTerm);
-
-        return PartialView("_EmployeeListPartial", employees);
-    }
-
-    public async Task<IActionResult> Details(int id)
+    [HttpGet("{id}")]
+    public async Task<IActionResult> GetById(int id)
     {
         var employee = await _employeeService.GetByIdAsync(id);
         if (employee == null) return NotFound();
-        return View(employee);
-    }
-
-    public async Task<IActionResult> Create()
-    {
-        ViewData["GenderTypes"] = await _employeeService.GetGenderTypesAsync();
-        return View();
+        return Ok(employee);
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create(CreateEmployeeDto dto)
+    public async Task<IActionResult> Create([FromBody] CreateEmployeeDto dto)
     {
-        if (!ModelState.IsValid)
-        {
-            ViewData["GenderTypes"] = await _employeeService.GetGenderTypesAsync();
-            return View(dto);
-        }
+        if (!ModelState.IsValid) return BadRequest(ModelState);
 
         var employee = await _employeeService.CreateEmployeeAsync(
             dto.FirstName, dto.MiddleName, dto.LastName, dto.Email, dto.GenderTypeId, dto.Birthdate);
 
-        return RedirectToAction("Details", new { id = employee.Id });
+        return CreatedAtAction(nameof(GetById), new { id = employee.Id }, employee);
     }
 
-    public async Task<IActionResult> Edit(int id)
+    [HttpPut("{id}")]
+    public async Task<IActionResult> Edit(int id, [FromBody] EditEmployeeDto dto)
     {
-        var employee = await _employeeService.GetByIdAsync(id);
-        if (employee == null) return NotFound();
-        ViewData["GenderTypes"] = await _employeeService.GetGenderTypesAsync();
-        return View(employee);
-    }
-
-    [HttpPost]
-    public async Task<IActionResult> Edit(EditEmployeeDto dto)
-    {
-        if (!ModelState.IsValid)
-        {
-            var invalidEmployee = await _employeeService.GetByIdAsync(dto.Id);
-            ViewData["GenderTypes"] = await _employeeService.GetGenderTypesAsync();
-            return View(invalidEmployee);
-        }
+        if (id != dto.Id) return BadRequest("ID mismatch in request.");
+        if (!ModelState.IsValid) return BadRequest(ModelState);
 
         var (success, conflict) = await _employeeService.UpdateEmployeeWithBalancesAsync(
             dto.Id, dto.FirstName, dto.MiddleName, dto.LastName, dto.Email,
-            dto.GenderTypeId, dto.Birthdate, dto.BalanceIds, dto.Balances, dto.Useds, dto.RowVersions);
+            dto.GenderTypeId, dto.Birthdate, dto.RowVersion, dto.BalanceIds, dto.Balances, dto.Useds, dto.RowVersions);
 
         if (!success)
         {
-            if (conflict)
-            {
-                var freshEmployee = await _employeeService.GetByIdAsync(dto.Id);
-                ViewData["GenderTypes"] = await _employeeService.GetGenderTypesAsync();
-                ViewData["ConcurrencyError"] = "Someone else updated this employee while you were editing. Please review the current data below and try again.";
-                return View(freshEmployee);
-            }
+            if (conflict) return Conflict("Someone else updated this employee. Please fetch latest data.");
             return NotFound();
         }
 
-        return RedirectToAction("Details", new { id = dto.Id });
+        return NoContent(); // 204 No Content for successful update
     }
 }

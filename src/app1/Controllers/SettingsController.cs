@@ -3,7 +3,9 @@ using EmployeeLeaveManagement.Services;
 
 namespace app1.Controllers;
 
-public class SettingsController : Controller
+[ApiController]
+[Route("api/[controller]")]
+public class SettingsController : ControllerBase
 {
     private readonly IVacationRequestService _vacationRequestService;
 
@@ -12,17 +14,17 @@ public class SettingsController : Controller
         _vacationRequestService = vacationRequestService;
     }
 
-    public async Task<IActionResult> WeekendDays()
+    [HttpGet("weekend-days")]
+    public async Task<IActionResult> GetWeekendDays()
     {
-        var currentWeekendDays = await _vacationRequestService.GetWeekendDaysAsync();
-        ViewData["CurrentWeekendDays"] = currentWeekendDays;
-        return View();
+        var days = await _vacationRequestService.GetWeekendDaysAsync();
+        return Ok(days);
     }
 
-    [HttpPost]
-    public async Task<IActionResult> WeekendDays(List<string> selectedDays)
+    [HttpPost("weekend-days")]
+    public async Task<IActionResult> UpdateWeekendDays([FromBody] List<string> dayNames)
     {
-        await _vacationRequestService.UpdateWeekendDaysAsync(selectedDays ?? new List<string>());
-        return RedirectToAction("WeekendDays");
+        await _vacationRequestService.UpdateWeekendDaysAsync(dayNames);
+        return NoContent();
     }
 }

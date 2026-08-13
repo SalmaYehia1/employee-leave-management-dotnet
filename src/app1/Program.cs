@@ -10,10 +10,6 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddSignalR();
 
-// SWAGGER SETUP: These two lines generate the documentation
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
-
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("DefaultConnection")));
@@ -31,7 +27,9 @@ using (var scope = app.Services.CreateScope())
     {
         var context = services.GetRequiredService<AppDbContext>();
         var env = services.GetRequiredService<IWebHostEnvironment>();
+
         await context.Database.MigrateAsync();
+
         var seedFolder = Path.Combine(env.ContentRootPath, "SeedData");
         await DataSeeder.SeedAsync(context, seedFolder);
     }
@@ -40,13 +38,6 @@ using (var scope = app.Services.CreateScope())
         var logger = services.GetRequiredService<ILogger<Program>>();
         logger.LogError(ex, "An error occurred while migrating or seeding the database.");
     }
-}
-
-// SWAGGER SETUP: Enable the interactive UI when running locally
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI();
 }
 
 app.UseHttpsRedirection();

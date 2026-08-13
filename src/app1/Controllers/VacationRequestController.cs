@@ -1,11 +1,12 @@
 using Microsoft.AspNetCore.Mvc;
 using EmployeeLeaveManagement.Services;
-using Microsoft.EntityFrameworkCore;
 using app1.Dtos;
 
 namespace app1.Controllers;
 
-public class VacationRequestController : Controller
+[ApiController]
+[Route("api/[controller]")]
+public class VacationRequestController : ControllerBase
 {
     private readonly IVacationRequestService _vacationRequestService;
 
@@ -14,71 +15,42 @@ public class VacationRequestController : Controller
         _vacationRequestService = vacationRequestService;
     }
 
-    public async Task<IActionResult> Create(int employeeId)
-    {
-        ViewData["EmployeeId"] = employeeId;
-        ViewData["VacationTypes"] = await _vacationRequestService.GetAllVacationTypesAsync();
-        return View();
-    }
-
     [HttpPost]
-    public async Task<IActionResult> Create(CreateVacationRequestDto dto)
+    public async Task<IActionResult> CreateRequest([FromBody] CreateVacationRequestDto dto)
     {
-        if (!ModelState.IsValid)
-        {
-            ViewData["EmployeeId"] = dto.EmployeeId;
-            ViewData["VacationTypes"] = await _vacationRequestService.GetAllVacationTypesAsync();
-            return View();
-        }
+        if (!ModelState.IsValid) return BadRequest(ModelState);
 
         var (success, error) = await _vacationRequestService.AddVacationRequestAsync(
             dto.EmployeeId, dto.VacationTypeId, dto.StartDate, dto.EndDate);
 
-        if (!success)
-        {
-            ModelState.AddModelError("", error ?? "Request failed.");
-            ViewData["EmployeeId"] = dto.EmployeeId;
-            ViewData["VacationTypes"] = await _vacationRequestService.GetAllVacationTypesAsync();
-            return View();
-        }
-        return RedirectToAction("Details", "Employee", new { id = dto.EmployeeId });
+        if (!success) return BadRequest(error ?? "Request failed.");
+
+        return Ok(new { message = "Vacation request added successfully." });
     }
 
-    public async Task<IActionResult> VacationTypes()
+    [HttpGet("types")]
+    public async Task<IActionResult> GetVacationTypes()
     {
         var types = await _vacationRequestService.GetAllVacationTypesAsync();
-        return View(types);
+        return Ok(types);
     }
 
-    public IActionResult CreateVacationType()
+    [HttpPost("types")]
+    public async Task<IActionResult> CreateVacationType([FromBody] CreateVacationTypeDto dto)
     {
-        return View();
-    }
-
-    [HttpPost]
-    public async Task<IActionResult> CreateVacationType(CreateVacationTypeDto dto)
-    {
-        if (!ModelState.IsValid)
-            return View(dto);
+        if (!ModelState.IsValid) return BadRequest(ModelState);
 
         await _vacationRequestService.AddVacationTypeAsync(dto.Name, dto.DefaultAllowance);
-        return RedirectToAction("VacationTypes");
+        return Ok(new { message = "Vacation type created." });
     }
 
-    public async Task<IActionResult> EditVacationType(int id)
+    [HttpPut("types/{id}")]
+    public async Task<IActionResult> EditVacationType(int id, [FromBody] EditVacationTypeDto dto)
     {
-        var type = await _vacationRequestService.GetVacationTypeByIdAsync(id);
-        if (type == null) return NotFound();
-        return View(type);
-    }
-
-    [HttpPost]
-    public async Task<IActionResult> EditVacationType(EditVacationTypeDto dto)
-    {
-        if (!ModelState.IsValid)
-            return View(dto);
+        if (id != dto.Id) return BadRequest("ID mismatch.");
+        if (!ModelState.IsValid) return BadRequest(ModelState);
 
         await _vacationRequestService.UpdateVacationTypeAsync(dto.Id, dto.Name, dto.DefaultAllowance);
-        return RedirectToAction("VacationTypes");
+        return NoContent();
     }
 }
