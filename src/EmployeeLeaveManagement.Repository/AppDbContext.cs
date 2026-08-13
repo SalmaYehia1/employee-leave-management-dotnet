@@ -15,12 +15,12 @@ public class AppDbContext : DbContext
     public DbSet<EmployeeVacationBalance> EmployeeVacationBalances { get; set; } = null!;
     public DbSet<VacationRequest> VacationRequests { get; set; } = null!;
     public DbSet<Skill> Skills { get; set; } = null!;
+    public DbSet<WeekendDay> WeekendDays { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
-        // Keep this! This is schema configuration (a unique constraint), not data seeding.
         modelBuilder.Entity<EmployeeVacationBalance>()
             .HasIndex(b => new { b.EmployeeId, b.VacationTypeId })
             .IsUnique();

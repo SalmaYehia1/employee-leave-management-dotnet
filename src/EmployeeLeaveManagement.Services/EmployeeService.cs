@@ -58,4 +58,39 @@ public class EmployeeService : IEmployeeService
                      || e.LastName.Contains(name))
             .ToListAsync();
     }
+
+    public async Task<List<GenderType>> GetGenderTypesAsync() =>
+        await _context.GenderTypes.ToListAsync();
+
+    public async Task<bool> UpdateEmployeeWithBalancesAsync(
+        int id, string firstName, string middleName, string lastName,
+        string? email, int genderTypeId, DateTime birthdate,
+        List<int> balanceIds, List<int> balances, List<int> useds)
+    {
+        var employee = await _context.Employees
+            .Include(e => e.VacationBalances)
+            .FirstOrDefaultAsync(e => e.Id == id);
+
+        if (employee == null) return false;
+
+        employee.FirstName = firstName;
+        employee.MiddleName = middleName;
+        employee.LastName = lastName;
+        employee.Email = email;
+        employee.GenderTypeId = genderTypeId;
+        employee.Birthdate = birthdate;
+
+        for (int i = 0; i < balanceIds.Count; i++)
+        {
+            var balance = employee.VacationBalances.FirstOrDefault(b => b.Id == balanceIds[i]);
+            if (balance != null)
+            {
+                balance.Balance = balances[i];
+                balance.Used = useds[i];
+            }
+        }
+
+        await _context.SaveChangesAsync();
+        return true;
+    }
 }

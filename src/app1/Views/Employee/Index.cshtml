@@ -1,14 +1,11 @@
 @model List<EmployeeLeaveManagement.Domain.Employee>
-
 <h2>Employees</h2>
-
-<a asp-controller="VacationRequest" asp-action="CreateForAll">Add Vacation for All Employees</a>
-
+<a asp-controller="VacationRequest" asp-action="VacationTypes">Manage Vacation Types</a> |
+<a asp-controller="Settings" asp-action="WeekendDays">Weekend Days Settings</a>
 <form method="get" asp-action="Index">
     <input type="text" name="searchTerm" placeholder="Search by name..." value="@ViewData["SearchTerm"]" />
     <button type="submit">Search</button>
 </form>
-
 <ul>
 @foreach (var emp in Model)
 {

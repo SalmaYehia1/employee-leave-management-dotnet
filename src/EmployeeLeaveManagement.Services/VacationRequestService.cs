@@ -3,7 +3,6 @@ using EmployeeLeaveManagement.Repository;
 using EmployeeLeaveManagement.Services.Factories;
 using EmployeeLeaveManagement.Services.Helpers;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 
 namespace EmployeeLeaveManagement.Services;
 
@@ -11,15 +10,11 @@ public class VacationRequestService : IVacationRequestService
 {
     private readonly AppDbContext _context;
     private readonly IVacationStrategyFactory _strategyFactory;
-    private readonly HashSet<DayOfWeek> _weekendDays;
 
-    public VacationRequestService(AppDbContext context, IVacationStrategyFactory strategyFactory, IConfiguration configuration)
+    public VacationRequestService(AppDbContext context, IVacationStrategyFactory strategyFactory)
     {
         _context = context;
         _strategyFactory = strategyFactory;
-
-        var configuredDays = configuration.GetSection("WeekendDays").Get<string[]>() ?? new[] { "Friday", "Saturday" };
-        _weekendDays = configuredDays.Select(d => Enum.Parse<DayOfWeek>(d)).ToHashSet();
     }
 
     public async Task<(bool Success, string? Error)> AddVacationRequestAsync(
@@ -32,7 +27,10 @@ public class VacationRequestService : IVacationRequestService
         if (balance == null)
             return (false, "This employee has no balance record for that vacation type.");
 
-        int daysRequested = VacationDateCalculator.CalculateWorkingDays(start, end, _weekendDays);
+        var weekendDayNames = await _context.WeekendDays.Select(w => w.DayName).ToListAsync();
+        var weekendDays = weekendDayNames.Select(d => Enum.Parse<DayOfWeek>(d)).ToHashSet();
+
+        int daysRequested = VacationDateCalculator.CalculateWorkingDays(start, end, weekendDays);
 
         var strategy = _strategyFactory.GetStrategy(balance.VacationType.Name);
         var request = new VacationRequest
@@ -94,6 +92,21 @@ public class VacationRequestService : IVacationRequestService
 
         type.Name = name;
         type.DefaultAllowance = defaultAllowance;
+        await _context.SaveChangesAsync();
+    }
+
+    public async Task<List<string>> GetWeekendDaysAsync() =>
+        await _context.WeekendDays.Select(w => w.DayName).ToListAsync();
+
+    public async Task UpdateWeekendDaysAsync(List<string> dayNames)
+    {
+        var existing = await _context.WeekendDays.ToListAsync();
+        _context.WeekendDays.RemoveRange(existing);
+
+        foreach (var day in dayNames)
+        {
+            _context.WeekendDays.Add(new WeekendDay { DayName = day });
+        }
         await _context.SaveChangesAsync();
     }
 }

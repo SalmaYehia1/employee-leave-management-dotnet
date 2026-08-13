@@ -28,4 +28,28 @@ public class EmployeeController : Controller
         if (employee == null) return NotFound();
         return View(employee);
     }
+
+    public async Task<IActionResult> Edit(int id)
+    {
+        var employee = await _employeeService.GetByIdAsync(id);
+        if (employee == null) return NotFound();
+
+        ViewData["GenderTypes"] = await _employeeService.GetGenderTypesAsync();
+        return View(employee);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Edit(
+        int id, string firstName, string middleName, string lastName,
+        string? email, int genderTypeId, DateTime birthdate,
+        List<int> balanceIds, List<int> balances, List<int> useds)
+    {
+        var success = await _employeeService.UpdateEmployeeWithBalancesAsync(
+            id, firstName, middleName, lastName, email, genderTypeId, birthdate,
+            balanceIds, balances, useds);
+
+        if (!success) return NotFound();
+
+        return RedirectToAction("Details", new { id });
+    }
 }

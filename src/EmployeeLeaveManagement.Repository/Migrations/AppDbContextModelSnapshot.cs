@@ -177,6 +177,23 @@ namespace EmployeeLeaveManagement.Repository.Migrations
                     b.ToTable("VacationTypes");
                 });
 
+            modelBuilder.Entity("EmployeeLeaveManagement.Domain.WeekendDay", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("DayName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("WeekendDays");
+                });
+
             modelBuilder.Entity("EmployeeLeaveManagement.Domain.Employee", b =>
                 {
                     b.HasOne("EmployeeLeaveManagement.Domain.GenderType", "GenderType")

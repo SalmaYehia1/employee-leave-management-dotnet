@@ -62,26 +62,22 @@ public class VacationRequestController : Controller
         return View();
     }
 
+    public async Task<IActionResult> VacationTypes()
+    {
+        var types = await _vacationRequestService.GetAllVacationTypesAsync();
+        return View(types);
+    }
+
     public IActionResult CreateVacationType()
     {
         return View();
     }
 
     [HttpPost]
-    public async Task<IActionResult> CreateVacationType(string name, int defaultAllowance, string? returnTo, int? employeeId)
+    public async Task<IActionResult> CreateVacationType(string name, int defaultAllowance)
     {
         await _vacationRequestService.AddVacationTypeAsync(name, defaultAllowance);
-
-        if (returnTo == "single" && employeeId.HasValue)
-            return RedirectToAction("Create", new { employeeId = employeeId.Value });
-
-        return RedirectToAction("CreateForAll");
-    }
-
-    public async Task<IActionResult> VacationTypes()
-    {
-        var types = await _vacationRequestService.GetAllVacationTypesAsync();
-        return View(types);
+        return RedirectToAction("VacationTypes");
     }
 
     public async Task<IActionResult> EditVacationType(int id)

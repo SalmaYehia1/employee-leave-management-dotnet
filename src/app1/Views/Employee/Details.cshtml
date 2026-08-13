@@ -4,6 +4,7 @@
 <p>Email: @Model.Email</p>
 <p>Birthdate: @Model.Birthdate.ToShortDateString()</p>
 
+<a asp-action="Edit" asp-route-id="@Model.Id">Edit Employee</a> |
 <a asp-controller="VacationRequest" asp-action="Create" asp-route-employeeId="@Model.Id">Add Vacation Request</a>
 
 <h3>Vacation Balances</h3>

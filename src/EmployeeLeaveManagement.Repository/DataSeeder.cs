@@ -8,7 +8,6 @@ public static class DataSeeder
 {
     public static async Task SeedAsync(AppDbContext context, string seedDataFolderPath)
     {
-        // 1. Seed Skills
         var skillsPath = Path.Combine(seedDataFolderPath, "skills.json");
         if (File.Exists(skillsPath))
         {
@@ -19,7 +18,6 @@ public static class DataSeeder
             if (newItems.Any()) await context.Skills.AddRangeAsync(newItems);
         }
 
-        // 2. Seed Vacation Types
         var vacationTypesPath = Path.Combine(seedDataFolderPath, "vacationTypes.json");
         if (File.Exists(vacationTypesPath))
         {
@@ -31,7 +29,6 @@ public static class DataSeeder
         }
         await context.SaveChangesAsync();
 
-        // 3. Seed Gender Types
         var genderTypesPath = Path.Combine(seedDataFolderPath, "genderTypes.json");
         if (File.Exists(genderTypesPath))
         {
@@ -43,7 +40,17 @@ public static class DataSeeder
         }
         await context.SaveChangesAsync();
 
-        // 4. Seed Employees
+        var weekendDaysPath = Path.Combine(seedDataFolderPath, "weekendDays.json");
+        if (File.Exists(weekendDaysPath))
+        {
+            var jsonData = await File.ReadAllTextAsync(weekendDaysPath);
+            var items = JsonSerializer.Deserialize<List<WeekendDay>>(jsonData) ?? new();
+            var existingNames = await context.WeekendDays.Select(w => w.DayName).ToListAsync();
+            var newItems = items.Where(i => !existingNames.Contains(i.DayName)).ToList();
+            if (newItems.Any()) await context.WeekendDays.AddRangeAsync(newItems);
+        }
+        await context.SaveChangesAsync();
+
         var employeesPath = Path.Combine(seedDataFolderPath, "employees.json");
         if (File.Exists(employeesPath))
         {
@@ -72,7 +79,6 @@ public static class DataSeeder
         }
         await context.SaveChangesAsync();
 
-        // 5. Seed sample Vacation Requests for the first 5 employees
         if (!await context.VacationRequests.AnyAsync())
         {
             var sampleEmployees = await context.Employees.Take(5).ToListAsync();
