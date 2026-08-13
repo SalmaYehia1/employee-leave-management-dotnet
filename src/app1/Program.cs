@@ -3,10 +3,16 @@ using EmployeeLeaveManagement.Services.Hubs;
 using EmployeeLeaveManagement.Repository;
 using EmployeeLeaveManagement.Services;
 using EmployeeLeaveManagement.Services.Factories;
+
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllersWithViews();
+// API Controllers instead of Views
+builder.Services.AddControllers();
 builder.Services.AddSignalR();
+
+// SWAGGER SETUP: These two lines generate the documentation
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(
@@ -25,11 +31,8 @@ using (var scope = app.Services.CreateScope())
     {
         var context = services.GetRequiredService<AppDbContext>();
         var env = services.GetRequiredService<IWebHostEnvironment>();
-
         await context.Database.MigrateAsync();
-
         var seedFolder = Path.Combine(env.ContentRootPath, "SeedData");
-
         await DataSeeder.SeedAsync(context, seedFolder);
     }
     catch (Exception ex)
@@ -39,23 +42,21 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
-if (!app.Environment.IsDevelopment())
+// SWAGGER SETUP: Enable the interactive UI when running locally
+if (app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Home/Error");
-    app.UseHsts();
+    app.UseSwagger();
+    app.UseSwaggerUI();
 }
 
 app.UseHttpsRedirection();
-app.UseStaticFiles();
-
 app.UseRouting();
-
 app.UseAuthorization();
 
+// Map real-time SignalR Hub
 app.MapHub<VacationHub>("/vacationHub");
 
-app.MapControllerRoute(
-    name: "default",
-    pattern: "{controller=Home}/{action=Index}/{id?}");
+// Map API Controllers
+app.MapControllers(); 
 
 app.Run();
