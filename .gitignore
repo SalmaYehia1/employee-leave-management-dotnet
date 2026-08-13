@@ -8,3 +8,16 @@ obj/
 .vs/
 .vscode/
 .DS_Store
+
+## Local secrets / machine-specific settings — should never be committed
+appsettings.Development.json
+appsettings.Local.json
+*.pfx
+
+## Rider/VS local settings
+.idea/
+*.DotSettings.user
+
+## Test results / coverage
+[Tt]est[Rr]esult*/
+coverage/
