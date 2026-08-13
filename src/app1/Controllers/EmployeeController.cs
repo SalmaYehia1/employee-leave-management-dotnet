@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using EmployeeLeaveManagement.Services;
+using app1.Dtos;
 
 namespace app1.Controllers;
 
@@ -39,17 +40,21 @@ public class EmployeeController : Controller
     }
 
     [HttpPost]
-    public async Task<IActionResult> Edit(
-        int id, string firstName, string middleName, string lastName,
-        string? email, int genderTypeId, DateTime birthdate,
-        List<int> balanceIds, List<int> balances, List<int> useds)
+    public async Task<IActionResult> Edit(EditEmployeeDto dto)
     {
+        if (!ModelState.IsValid)
+        {
+            var employee = await _employeeService.GetByIdAsync(dto.Id);
+            ViewData["GenderTypes"] = await _employeeService.GetGenderTypesAsync();
+            return View(employee);
+        }
+
         var success = await _employeeService.UpdateEmployeeWithBalancesAsync(
-            id, firstName, middleName, lastName, email, genderTypeId, birthdate,
-            balanceIds, balances, useds);
+            dto.Id, dto.FirstName, dto.MiddleName, dto.LastName, dto.Email,
+            dto.GenderTypeId, dto.Birthdate, dto.BalanceIds, dto.Balances, dto.Useds);
 
         if (!success) return NotFound();
 
-        return RedirectToAction("Details", new { id });
+        return RedirectToAction("Details", new { id = dto.Id });
     }
 }
