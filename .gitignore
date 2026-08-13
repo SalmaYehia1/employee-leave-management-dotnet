@@ -1,8 +1,10 @@
+## .NET build artifacts
 bin/
 obj/
-.vs/
 *.user
 *.suo
-.DS_Store
-.idea/
+
+## OS/editor junk
+.vs/
 .vscode/
+.DS_Store
