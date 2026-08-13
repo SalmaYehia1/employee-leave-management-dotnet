@@ -1,11 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using EmployeeLeaveManagement.Services.Hubs;
 using EmployeeLeaveManagement.Repository;
 using EmployeeLeaveManagement.Services;
 using EmployeeLeaveManagement.Services.Factories;
-
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllersWithViews();
+builder.Services.AddSignalR();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(
@@ -50,6 +51,8 @@ app.UseStaticFiles();
 app.UseRouting();
 
 app.UseAuthorization();
+
+app.MapHub<VacationHub>("/vacationHub");
 
 app.MapControllerRoute(
     name: "default",

@@ -1,16 +1,20 @@
 using EmployeeLeaveManagement.Domain;
 using EmployeeLeaveManagement.Repository;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.SignalR;
+using EmployeeLeaveManagement.Services.Hubs;
 
 namespace EmployeeLeaveManagement.Services;
 
 public class EmployeeService : IEmployeeService
 {
     private readonly AppDbContext _context;
+    private readonly IHubContext<VacationHub> _hubContext;
 
-    public EmployeeService(AppDbContext context)
+    public EmployeeService(AppDbContext context, IHubContext<VacationHub> hubContext)
     {
         _context = context;
+        _hubContext = hubContext;
     }
 
     public async Task<List<Employee>> GetAllAsync() =>
@@ -91,6 +95,27 @@ public class EmployeeService : IEmployeeService
         }
 
         await _context.SaveChangesAsync();
+
+        await _hubContext.Clients.All.SendAsync("EmployeeUpdated", new
+        {
+            employeeId = id,
+            firstName,
+            middleName,
+            lastName,
+            email,
+            birthdate
+        });
+
+        foreach (var b in employee.VacationBalances)
+        {
+            await _hubContext.Clients.All.SendAsync("BalanceUpdated", new
+            {
+                employeeId = id,
+                vacationTypeId = b.VacationTypeId,
+                newBalance = b.Balance,
+                newUsed = b.Used
+            });
+        }
         return true;
     }
 }

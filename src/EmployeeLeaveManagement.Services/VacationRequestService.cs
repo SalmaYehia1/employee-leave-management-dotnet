@@ -3,6 +3,8 @@ using EmployeeLeaveManagement.Repository;
 using EmployeeLeaveManagement.Services.Factories;
 using EmployeeLeaveManagement.Services.Helpers;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.SignalR;
+using EmployeeLeaveManagement.Services.Hubs;
 
 namespace EmployeeLeaveManagement.Services;
 
@@ -10,11 +12,13 @@ public class VacationRequestService : IVacationRequestService
 {
     private readonly AppDbContext _context;
     private readonly IVacationStrategyFactory _strategyFactory;
+    private readonly IHubContext<VacationHub> _hubContext;
 
-    public VacationRequestService(AppDbContext context, IVacationStrategyFactory strategyFactory)
+    public VacationRequestService(AppDbContext context, IVacationStrategyFactory strategyFactory, IHubContext<VacationHub> hubContext)
     {
         _context = context;
         _strategyFactory = strategyFactory;
+        _hubContext = hubContext;
     }
 
     public async Task<(bool Success, string? Error)> AddVacationRequestAsync(
@@ -51,6 +55,14 @@ public class VacationRequestService : IVacationRequestService
 
         _context.VacationRequests.Add(request);
         await _context.SaveChangesAsync();
+
+        await _hubContext.Clients.All.SendAsync("BalanceUpdated", new
+        {
+            employeeId,
+            vacationTypeId,
+            newBalance = balance.Balance,
+            newUsed = balance.Used
+        });
 
         return (true, null);
     }
