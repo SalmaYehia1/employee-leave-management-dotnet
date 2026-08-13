@@ -1,5 +1,6 @@
 @{
     var vacationTypes = ViewData["VacationTypes"] as List<EmployeeLeaveManagement.Domain.VacationType>;
+    var employeeId = ViewData["EmployeeId"];
 }
 <h2>Add Vacation Request</h2>
 
@@ -14,7 +15,7 @@
 }
 
 <form method="post">
-    <input type="hidden" name="employeeId" value="@ViewData["EmployeeId"]" />
+    <input type="hidden" name="employeeId" value="@employeeId" />
 
     <label>Vacation Type</label>
     <select name="vacationTypeId">
@@ -32,3 +33,5 @@
 
     <button type="submit">Submit</button>
 </form>
+
+<p><a asp-action="CreateVacationType" asp-route-returnTo="single" asp-route-employeeId="@employeeId">+ Add New Vacation Type</a></p>

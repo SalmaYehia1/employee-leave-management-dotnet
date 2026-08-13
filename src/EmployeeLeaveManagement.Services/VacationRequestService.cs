@@ -56,4 +56,44 @@ public class VacationRequestService : IVacationRequestService
 
         return (true, null);
     }
+
+    public async Task AddVacationTypeAsync(string name, int defaultAllowance)
+    {
+        var vacationType = new VacationType
+        {
+            Name = name,
+            DefaultAllowance = defaultAllowance
+        };
+        _context.VacationTypes.Add(vacationType);
+        await _context.SaveChangesAsync();
+
+        var employees = await _context.Employees.ToListAsync();
+        foreach (var emp in employees)
+        {
+            _context.EmployeeVacationBalances.Add(new EmployeeVacationBalance
+            {
+                EmployeeId = emp.Id,
+                VacationTypeId = vacationType.Id,
+                Balance = defaultAllowance,
+                Used = 0
+            });
+        }
+        await _context.SaveChangesAsync();
+    }
+
+    public async Task<List<VacationType>> GetAllVacationTypesAsync() =>
+        await _context.VacationTypes.ToListAsync();
+
+    public async Task<VacationType?> GetVacationTypeByIdAsync(int id) =>
+        await _context.VacationTypes.FindAsync(id);
+
+    public async Task UpdateVacationTypeAsync(int id, string name, int defaultAllowance)
+    {
+        var type = await _context.VacationTypes.FindAsync(id);
+        if (type == null) return;
+
+        type.Name = name;
+        type.DefaultAllowance = defaultAllowance;
+        await _context.SaveChangesAsync();
+    }
 }

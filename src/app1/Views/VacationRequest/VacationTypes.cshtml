@@ -1,0 +1,21 @@
+@model List<EmployeeLeaveManagement.Domain.VacationType>
+
+<h2>Vacation Types</h2>
+
+<table border="1">
+    <tr>
+        <th>Name</th>
+        <th>Default Balance (days)</th>
+        <th></th>
+    </tr>
+    @foreach (var vt in Model)
+    {
+        <tr>
+            <td>@vt.Name</td>
+            <td>@vt.DefaultAllowance</td>
+            <td><a asp-action="EditVacationType" asp-route-id="@vt.Id">Edit</a></td>
+        </tr>
+    }
+</table>
+
+<p><a asp-action="CreateVacationType" asp-route-returnTo="all">+ Add New Vacation Type</a></p>

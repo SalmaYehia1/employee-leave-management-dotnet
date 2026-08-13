@@ -1,0 +1,18 @@
+@{
+    var returnTo = Context.Request.Query["returnTo"].ToString();
+    var employeeId = Context.Request.Query["employeeId"].ToString();
+}
+<h2>Add New Vacation Type</h2>
+
+<form method="post">
+    <input type="hidden" name="returnTo" value="@returnTo" />
+    <input type="hidden" name="employeeId" value="@employeeId" />
+
+    <label>Vacation Type Name</label>
+    <input type="text" name="name" required placeholder="e.g. Sick" />
+
+    <label>Default Balance (days)</label>
+    <input type="number" name="defaultAllowance" required min="0" placeholder="e.g. 10" />
+
+    <button type="submit">Create Vacation Type</button>
+</form>
