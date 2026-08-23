@@ -1,80 +1,138 @@
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
-using EmployeeLeaveManagement.Services;
-using app1.Dtos;
-using app1.Extensions;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+using EmployeeLeaveManagement.Repository;
+using System.Security.Claims;
+using EmployeeLeaveManagement.Services.Hubs;
 
-namespace app1.Controllers;
+namespace EmployeeLeaveManagement.Api.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
 public class EmployeeController : ControllerBase
 {
-    private readonly IEmployeeService _employeeService;
+    private readonly AppDbContext _context;
+    private readonly IHubContext<VacationHub> _hubContext;
 
-    public EmployeeController(IEmployeeService employeeService)
+    public EmployeeController(AppDbContext context, IHubContext<VacationHub> hubContext)
     {
-        _employeeService = employeeService;
+        _context = context;
+        _hubContext = hubContext;
     }
 
-    [HttpGet]
-    [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> GetAll([FromQuery] string? searchTerm)
-    {
-        var companyId = User.GetCompanyId();
-        var employees = string.IsNullOrWhiteSpace(searchTerm)
-            ? await _employeeService.GetAllAsync(companyId)
-            : await _employeeService.SearchEmployeesAsync(searchTerm, companyId);
+ [HttpGet("me")]
+public async Task<IActionResult> GetMyProfile()
+{
+    var employeeIdClaim = User.FindFirst("EmployeeId")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+    if (string.IsNullOrEmpty(employeeIdClaim) || !int.TryParse(employeeIdClaim, out int employeeId))
+        return Unauthorized();
 
+    var employee = await _context.Employees
+        .Include(e => e.Branch)
+        .Include(e => e.Company)
+        .Include(e => e.VacationBalances) // 👈 Removed the .Where() filter so ALL years load!
+            .ThenInclude(vb => vb.VacationType)
+        .Include(e => e.VacationRequests)
+            .ThenInclude(vr => vr.VacationType)
+        .FirstOrDefaultAsync(e => e.Id == employeeId);
+
+    if (employee == null)
+        return NotFound("Employee profile not found.");
+
+    return Ok(employee);
+}
+
+    [HttpGet]
+    public async Task<IActionResult> GetEmployees([FromQuery] string? searchTerm, [FromQuery] int? branchId)
+    {
+        var companyIdClaim = User.FindFirst("CompanyId")?.Value;
+        if (string.IsNullOrEmpty(companyIdClaim) || !int.TryParse(companyIdClaim, out int companyId))
+            return Unauthorized();
+
+        var query = _context.Employees
+            .Where(e => e.CompanyId == companyId)
+            .AsQueryable();
+
+        if (branchId.HasValue && branchId.Value > 0)
+        {
+            query = query.Where(e => e.BranchId == branchId.Value);
+        }
+
+        if (!string.IsNullOrEmpty(searchTerm))
+        {
+            query = query.Where(e => 
+                e.FirstName.Contains(searchTerm) || 
+                e.LastName.Contains(searchTerm) || 
+                (e.Email != null && e.Email.Contains(searchTerm)));
+        }
+
+        var employees = await query.ToListAsync();
         return Ok(employees);
     }
 
     [HttpGet("{id}")]
-    public async Task<IActionResult> GetById(int id)
+    public async Task<IActionResult> GetEmployeeById(int id)
     {
-        var companyId = User.GetCompanyId();
+        var companyIdClaim = User.FindFirst("CompanyId")?.Value;
+        if (string.IsNullOrEmpty(companyIdClaim) || !int.TryParse(companyIdClaim, out int companyId))
+            return Unauthorized();
 
-        if (!User.IsAdmin() && User.GetEmployeeId() != id)
-            return Forbid();
+        var employee = await _context.Employees
+            .Include(e => e.VacationBalances)
+                .ThenInclude(vb => vb.VacationType)
+            .Include(e => e.VacationRequests)
+                .ThenInclude(vr => vr.VacationType)
+            .FirstOrDefaultAsync(e => e.Id == id && e.CompanyId == companyId);
 
-        var employee = await _employeeService.GetByIdAsync(id, companyId);
-        if (employee == null) return NotFound();
+        if (employee == null)
+            return NotFound("Employee not found.");
+
         return Ok(employee);
     }
 
-    [HttpPost]
-    [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> Create([FromBody] CreateEmployeeDto dto)
-    {
-        if (!ModelState.IsValid) return BadRequest(ModelState);
-
-        var companyId = User.GetCompanyId();
-        var employee = await _employeeService.CreateEmployeeAsync(
-            companyId, dto.FirstName, dto.MiddleName, dto.LastName, dto.Email, dto.GenderTypeId, dto.Birthdate);
-
-        return CreatedAtAction(nameof(GetById), new { id = employee.Id }, employee);
-    }
-
     [HttpPut("{id}")]
-    [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> Edit(int id, [FromBody] EditEmployeeDto dto)
+    public async Task<IActionResult> UpdateEmployee(int id, [FromBody] UpdateEmployeeDto dto)
     {
-        if (id != dto.Id) return BadRequest("ID mismatch in request.");
-        if (!ModelState.IsValid) return BadRequest(ModelState);
+        var companyIdClaim = User.FindFirst("CompanyId")?.Value;
+        if (string.IsNullOrEmpty(companyIdClaim) || !int.TryParse(companyIdClaim, out int companyId))
+            return Unauthorized();
 
-        var companyId = User.GetCompanyId();
-        var (success, conflict) = await _employeeService.UpdateEmployeeWithBalancesAsync(
-            dto.Id, companyId, dto.FirstName, dto.MiddleName, dto.LastName, dto.Email,
-            dto.GenderTypeId, dto.Birthdate, dto.RowVersion,
-            dto.BalanceIds, dto.Balances, dto.Useds, dto.RowVersions);
+        var employee = await _context.Employees.FirstOrDefaultAsync(e => e.Id == id && e.CompanyId == companyId);
+        if (employee == null)
+            return NotFound("Employee not found.");
 
-        if (!success)
+        employee.FirstName = dto.FirstName;
+        employee.MiddleName = dto.MiddleName ?? string.Empty;
+        employee.LastName = dto.LastName;
+        employee.Email = dto.Email;
+        employee.Birthdate = DateTime.Parse(dto.Birthdate);
+        
+        if (dto.BranchId > 0)
         {
-            if (conflict) return Conflict("Someone else updated this employee. Please fetch latest data.");
-            return NotFound();
+            var branchExists = await _context.Branches.AnyAsync(b => b.Id == dto.BranchId && b.CompanyId == companyId);
+            if (branchExists)
+            {
+                employee.BranchId = dto.BranchId;
+            }
         }
 
-        return NoContent();
+        await _context.SaveChangesAsync();
+
+        // Broadcast the update via SignalR hub so any connected employee/admin screen updates instantly
+        await _hubContext.Clients.All.SendAsync("EmployeeUpdated", new { employeeId = employee.Id });
+
+        return Ok(new { message = "Employee updated successfully", employeeId = employee.Id, branchId = employee.BranchId });
     }
+}
+
+public class UpdateEmployeeDto
+{
+    public string FirstName { get; set; } = string.Empty;
+    public string? MiddleName { get; set; }
+    public string LastName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string Birthdate { get; set; } = string.Empty;
+    public int BranchId { get; set; }
 }

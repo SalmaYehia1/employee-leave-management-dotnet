@@ -11,6 +11,7 @@ public class AppDbContext : IdentityUserContext<ApplicationUser>
     }
 
     public DbSet<Company> Companies { get; set; } = null!;
+    public DbSet<Branch> Branches { get; set; } = null!;
     public DbSet<Employee> Employees { get; set; } = null!;
     public DbSet<GenderType> GenderTypes { get; set; } = null!;
     public DbSet<VacationType> VacationTypes { get; set; } = null!;
@@ -56,8 +57,11 @@ public class AppDbContext : IdentityUserContext<ApplicationUser>
             .HasIndex(r => r.Name)
             .IsUnique();
 
+        // One balance row per employee, per vacation type, per year —
+        // this is what allows old years to stay as history instead of
+        // being overwritten when a new year's balance is created.
         modelBuilder.Entity<EmployeeVacationBalance>()
-            .HasIndex(b => new { b.EmployeeId, b.VacationTypeId })
+            .HasIndex(b => new { b.EmployeeId, b.VacationTypeId, b.Year })
             .IsUnique();
 
         modelBuilder.Entity<EmployeeVacationBalance>()
@@ -68,11 +72,23 @@ public class AppDbContext : IdentityUserContext<ApplicationUser>
             .Property(e => e.RowVersion)
             .IsRowVersion();
 
+        modelBuilder.Entity<Company>()
+            .HasMany(c => c.Branches)
+            .WithOne(b => b.Company)
+            .HasForeignKey(b => b.CompanyId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         modelBuilder.Entity<Employee>()
             .HasOne(e => e.Company)
             .WithMany(c => c.Employees)
             .HasForeignKey(e => e.CompanyId)
-            .OnDelete(DeleteBehavior.Cascade);
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Employee>()
+            .HasOne(e => e.Branch)
+            .WithMany(b => b.Employees)
+            .HasForeignKey(e => e.BranchId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<VacationType>()
             .HasOne(v => v.Company)
@@ -81,9 +97,9 @@ public class AppDbContext : IdentityUserContext<ApplicationUser>
             .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<WeekendDay>()
-            .HasOne(w => w.Company)
-            .WithMany(c => c.WeekendDays)
-            .HasForeignKey(w => w.CompanyId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .HasOne(w => w.Branch)
+            .WithMany(b => b.WeekendDays)
+            .HasForeignKey(w => w.BranchId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

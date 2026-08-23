@@ -8,9 +8,10 @@ export default function AdminDashboard({ onLogout }) {
   const [activeTab, setActiveTab] = useState('employees');
   const [employees, setEmployees] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedBranchFilter, setSelectedBranchFilter] = useState('');
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   
-  const [editForm, setEditForm] = useState({ firstName: '', middleName: '', lastName: '', email: '', birthdate: '' });
+  const [editForm, setEditForm] = useState({ firstName: '', middleName: '', lastName: '', email: '', birthdate: '', branchId: '' });
   const [vacationForm, setVacationForm] = useState({ vacationTypeId: '', startDate: '', endDate: '' });
   const [vacationTypes, setVacationTypes] = useState([]);
   const [employeeBalances, setEmployeeBalances] = useState([]);
@@ -18,14 +19,23 @@ export default function AdminDashboard({ onLogout }) {
   const [employeeMessage, setEmployeeMessage] = useState('');
 
   const [companyDetails, setCompanyDetails] = useState(null);
+  const [branches, setBranches] = useState([]);
+  const [selectedBranchId, setSelectedBranchId] = useState('');
   const [weekendDays, setWeekendDays] = useState([]);
   const [settingsMessage, setSettingsMessage] = useState('');
+
+  const [showAddBranch, setShowAddBranch] = useState(false);
+  const [newBranchName, setNewBranchName] = useState('');
+  const [newBranchLocation, setNewBranchLocation] = useState('');
 
   const todayStr = new Date().toISOString().split('T')[0];
 
   useEffect(() => {
-    fetchEmployees('');
     fetchSettings();
+  }, []);
+
+  useEffect(() => {
+    fetchEmployees(searchQuery, selectedBranchFilter);
 
     const connection = new signalR.HubConnectionBuilder()
       .withUrl(API.defaults.baseURL ? API.defaults.baseURL.replace('/api', '/vacationHub') : 'http://localhost:5000/vacationHub', {
@@ -36,18 +46,13 @@ export default function AdminDashboard({ onLogout }) {
 
     connection.start().catch(err => console.error('SignalR Connection Error: ', err));
 
-    connection.on('EmployeeCreated', () => fetchEmployees(searchQuery));
+    connection.on('EmployeeCreated', () => fetchEmployees(searchQuery, selectedBranchFilter));
     connection.on('EmployeeUpdated', (data) => {
-      fetchEmployees(searchQuery);
-      if (selectedEmployee && selectedEmployee.id === data.employeeId) {
-        setSelectedEmployee(prev => ({ ...prev, ...data }));
-      }
-    });
-
-    connection.on('BalanceUpdated', (data) => {
-      if (selectedEmployee && selectedEmployee.id === data.employeeId) {
+      fetchEmployees(searchQuery, selectedBranchFilter);
+      if (selectedEmployee && selectedEmployee.id === (data.employeeId || data.Id)) {
         API.get(`/employee/${selectedEmployee.id}`).then(res => {
           if (res.data) {
+            setSelectedEmployee(res.data);
             setEmployeeBalances(res.data.vacationBalances || res.data.VacationBalances || []);
             setEmployeeRequests(res.data.vacationRequests || res.data.VacationRequests || []);
           }
@@ -56,11 +61,15 @@ export default function AdminDashboard({ onLogout }) {
     });
 
     return () => connection.stop();
-  }, [selectedEmployee, searchQuery]);
+  }, [selectedEmployee, searchQuery, selectedBranchFilter]);
 
-  const fetchEmployees = (query) => {
-    const url = query ? `/employee?searchTerm=${encodeURIComponent(query)}` : '/employee';
-    API.get(url)
+  const fetchEmployees = (query, branchId) => {
+    let url = '/employee?';
+    const params = [];
+    if (query) params.push(`searchTerm=${encodeURIComponent(query)}`);
+    if (branchId) params.push(`branchId=${branchId}`);
+    
+    API.get(url + params.join('&'))
       .then(res => setEmployees(res.data))
       .catch(err => console.error("Error fetching employees:", err));
   };
@@ -68,34 +77,68 @@ export default function AdminDashboard({ onLogout }) {
   const handleSearchChange = (e) => {
     const val = e.target.value;
     setSearchQuery(val);
-    fetchEmployees(val);
+    fetchEmployees(val, selectedBranchFilter);
+  };
+
+  const handleBranchFilterChange = (e) => {
+    const val = e.target.value;
+    setSelectedBranchFilter(val);
+    fetchEmployees(searchQuery, val);
   };
 
   const fetchSettings = () => {
     API.get('/companies/me').then(res => setCompanyDetails(res.data)).catch(() => {});
     API.get('/vacationrequest/types').then(res => setVacationTypes(res.data)).catch(() => {});
-    API.get('/settings/weekend-days').then(res => {
+    
+    API.get('/branches').then(res => {
+      setBranches(res.data);
+      if (res.data.length > 0) {
+        const initialBranchId = selectedBranchId || res.data[0].id;
+        setSelectedBranchId(initialBranchId);
+        fetchBranchWeekends(initialBranchId);
+      }
+    }).catch(() => {});
+  };
+
+  const fetchBranchWeekends = (branchId) => {
+    setSelectedBranchId(branchId);
+    API.get(`/settings/weekend-days?branchId=${branchId}`).then(res => {
       const days = res.data.map(d => typeof d === 'string' ? d : (d.dayName || ''));
       setWeekendDays(days);
-    }).catch(() => {});
+    }).catch(() => setWeekendDays([]));
   };
 
   const handleToggleWeekendDay = async (day) => {
     setSettingsMessage('');
-    let updated;
-    if (weekendDays.includes(day)) {
-      updated = weekendDays.filter(d => d !== day);
-    } else {
-      updated = [...weekendDays, day];
-    }
+    let updated = weekendDays.includes(day)
+      ? weekendDays.filter(d => d !== day)
+      : [...weekendDays, day];
 
     try {
-      await API.post('/settings/weekend-days', updated);
+      await API.post(`/settings/weekend-days?branchId=${selectedBranchId}`, updated);
       setWeekendDays(updated);
-      setSettingsMessage('✅ Weekend days updated successfully!');
+      setSettingsMessage('✅ Weekend days for this branch updated!');
       setTimeout(() => setSettingsMessage(''), 3000);
     } catch {
       setSettingsMessage('❌ Failed to update weekend days.');
+    }
+  };
+
+  const handleCreateBranch = async (e) => {
+    e.preventDefault();
+    try {
+      await API.post('/branches', {
+        name: newBranchName,
+        location: newBranchLocation
+      });
+      setNewBranchName('');
+      setNewBranchLocation('');
+      setShowAddBranch(false);
+      setSettingsMessage('✅ New branch created successfully!');
+      fetchSettings();
+      setTimeout(() => setSettingsMessage(''), 3000);
+    } catch (err) {
+      setSettingsMessage('❌ Failed to create branch.');
     }
   };
 
@@ -108,6 +151,7 @@ export default function AdminDashboard({ onLogout }) {
       lastName: emp.lastName || '',
       email: emp.email || '',
       birthdate: emp.birthdate ? emp.birthdate.split('T')[0] : '',
+      branchId: emp.branchId || (branches.length > 0 ? branches[0].id : ''),
       genderTypeId: emp.genderTypeId || 1,
       rowVersion: emp.rowVersion || ''
     });
@@ -116,7 +160,7 @@ export default function AdminDashboard({ onLogout }) {
     try {
       const res = await API.get(`/employee/${emp.id}`);
       if (res.data) {
-        setEmployeeBalances(res.data.vacationBalances || res.data.VacationBalances || res.data.balances || []);
+        setEmployeeBalances(res.data.vacationBalances || res.data.VacationBalances || []);
         setEmployeeRequests(res.data.vacationRequests || res.data.VacationRequests || []);
       }
     } catch {
@@ -130,13 +174,20 @@ export default function AdminDashboard({ onLogout }) {
     try {
       await API.put(`/employee/${editForm.id}`, {
         ...editForm,
-        balanceIds: employeeBalances.map(b => b.id || 0),
-        balances: employeeBalances.map(b => b.balance || b.Balance || 21),
-        useds: employeeBalances.map(b => b.used || b.Used || 0),
-        rowVersions: employeeBalances.map(b => b.rowVersion || "")
+        branchId: parseInt(editForm.branchId)
       });
+      
       setEmployeeMessage('✅ Employee updated successfully!');
-      fetchEmployees(searchQuery);
+      
+      setEmployees(prevEmployees => 
+        prevEmployees.map(emp => emp.id === editForm.id ? { ...emp, firstName: editForm.firstName, lastName: editForm.lastName, email: editForm.email, branchId: parseInt(editForm.branchId) } : emp)
+      );
+
+      fetchEmployees(searchQuery, selectedBranchFilter);
+      
+      setTimeout(() => {
+        setSelectedEmployee(null);
+      }, 700);
     } catch (err) {
       setEmployeeMessage('❌ ' + (err.response?.data?.message || 'Failed to update employee.'));
     }
@@ -158,12 +209,12 @@ export default function AdminDashboard({ onLogout }) {
       
       const res = await API.get(`/employee/${selectedEmployee.id}`);
       if (res.data) {
-        setEmployeeBalances(res.data.vacationBalances || res.data.VacationBalances || res.data.balances || []);
+        setEmployeeBalances(res.data.vacationBalances || res.data.VacationBalances || []);
         setEmployeeRequests(res.data.vacationRequests || res.data.VacationRequests || []);
       }
     } catch (err) {
-      const errorMsg = typeof err.response?.data === 'string' ? err.response.data : '❌ Request failed.';
-      setEmployeeMessage(errorMsg);
+      const errorMsg = typeof err.response?.data === 'string' ? err.response.data : (err.response?.data?.title || 'Request failed.');
+      setEmployeeMessage('❌ ' + errorMsg);
     }
   };
 
@@ -176,25 +227,35 @@ export default function AdminDashboard({ onLogout }) {
           <h1 style={{ margin: 0, fontSize: '1.75rem', fontWeight: '800', color: '#1e293b' }}>HR / Admin Dashboard</h1>
           <p style={{ margin: '4px 0 0 0', color: '#64748b', fontWeight: '500' }}>🏢 {companyDetails?.name || 'Loading Company...'}</p>
         </div>
-        <button onClick={onLogout} style={{ padding: '0.65rem 1.4rem', background: '#ef4444', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600', transition: 'background 0.2s' }}>Logout</button>
+        <button onClick={onLogout} style={{ padding: '0.65rem 1.4rem', background: '#ef4444', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>Logout</button>
       </div>
 
       {/* Tabs Switcher */}
       <div style={{ display: 'flex', gap: '1rem', marginBottom: '2rem' }}>
         <button onClick={() => { setActiveTab('employees'); setSelectedEmployee(null); }} style={tabStyle(activeTab === 'employees')}>👥 Employees Directory</button>
-        <button onClick={() => setActiveTab('settings')} style={tabStyle(activeTab === 'settings')}>⚙️ Company & Settings</button>
+        <button onClick={() => setActiveTab('settings')} style={tabStyle(activeTab === 'settings')}>⚙️ Company & Branch Settings</button>
       </div>
 
       {/* TAB 1: EMPLOYEES DIRECTORY */}
       {activeTab === 'employees' && !selectedEmployee && (
         <div style={{ background: '#ffffff', padding: '2rem', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
-          <input 
-            type="text" 
-            placeholder="🔍 Search employees by name or email..." 
-            value={searchQuery}
-            onChange={handleSearchChange}
-            style={{ width: '100%', padding: '14px 18px', borderRadius: '10px', border: '1px solid #e2e8f0', marginBottom: '1.5rem', boxSizing: 'border-box', fontSize: '0.95rem', outline: 'none', background: '#f8fafc' }}
-          />
+          <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
+            <input 
+              type="text" 
+              placeholder="🔍 Search employees by name or email..." 
+              value={searchQuery}
+              onChange={handleSearchChange}
+              style={{ flex: 1, minWidth: '260px', padding: '12px 18px', borderRadius: '10px', border: '1px solid #e2e8f0', fontSize: '0.95rem', outline: 'none', background: '#f8fafc', color: '#1e293b' }}
+            />
+            <select 
+              value={selectedBranchFilter} 
+              onChange={handleBranchFilterChange}
+              style={{ width: '240px', padding: '12px 14px', borderRadius: '10px', border: '1px solid #e2e8f0', fontSize: '0.95rem', outline: 'none', background: '#ffffff', fontWeight: '500', color: '#334155', cursor: 'pointer' }}
+            >
+              <option value="">🌐 All Branches</option>
+              {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          </div>
 
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -202,19 +263,24 @@ export default function AdminDashboard({ onLogout }) {
                 <tr style={{ background: '#f8fafc', textAlign: 'left', borderBottom: '2px solid #e2e8f0' }}>
                   <th style={{ padding: '14px 16px', color: '#475569', fontWeight: '600' }}>Name</th>
                   <th style={{ padding: '14px 16px', color: '#475569', fontWeight: '600' }}>Email</th>
+                  <th style={{ padding: '14px 16px', color: '#475569', fontWeight: '600' }}>Branch</th>
                   <th style={{ padding: '14px 16px', textAlign: 'right', color: '#475569', fontWeight: '600' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {employees.map(emp => (
-                  <tr key={emp.id} style={{ borderBottom: '1px solid #f1f5f9', transition: 'background 0.15s' }}>
-                    <td style={{ padding: '16px', fontWeight: '600', color: '#1e293b' }}>{emp.firstName} {emp.lastName}</td>
-                    <td style={{ padding: '16px', color: '#64748b' }}>{emp.email}</td>
-                    <td style={{ padding: '16px', textAlign: 'right' }}>
-                      <button onClick={() => handleSelectEmployee(emp)} style={{ padding: '8px 16px', background: '#2563eb', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600', boxShadow: '0 2px 4px rgba(37,99,235,0.2)' }}>Manage Profile</button>
-                    </td>
-                  </tr>
-                ))}
+                {employees.map(emp => {
+                  const empBranch = branches.find(b => b.id === emp.branchId)?.name || 'HQ / General';
+                  return (
+                    <tr key={emp.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                      <td style={{ padding: '16px', fontWeight: '600', color: '#1e293b' }}>{emp.firstName} {emp.lastName}</td>
+                      <td style={{ padding: '16px', color: '#64748b' }}>{emp.email}</td>
+                      <td style={{ padding: '16px', color: '#2563eb', fontWeight: '500' }}>{empBranch}</td>
+                      <td style={{ padding: '16px', textAlign: 'right' }}>
+                        <button onClick={() => handleSelectEmployee(emp)} style={{ padding: '8px 16px', background: '#2563eb', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>Manage Profile</button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -226,43 +292,42 @@ export default function AdminDashboard({ onLogout }) {
         <div style={{ background: '#ffffff', padding: '2.5rem', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
           <button onClick={() => setSelectedEmployee(null)} style={{ marginBottom: '1.5rem', padding: '8px 16px', background: '#f1f5f9', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600', color: '#475569' }}>&larr; Back to Directory</button>
           
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
-            <h2 style={{ margin: 0, color: '#1e293b', fontSize: '1.5rem' }}>Managing: {selectedEmployee.firstName} {selectedEmployee.lastName}</h2>
-          </div>
+          <h2 style={{ margin: '0 0 1.5rem 0', color: '#1e293b', fontSize: '1.5rem' }}>Managing: {editForm.firstName} {editForm.lastName}</h2>
           
           {employeeMessage && <div style={{ padding: '12px 16px', background: employeeMessage.includes('✅') ? '#dcfce7' : '#fee2e2', color: employeeMessage.includes('✅') ? '#166534' : '#991b1b', borderRadius: '8px', marginBottom: '1.5rem', fontWeight: '600' }}>{employeeMessage}</div>}
 
-          {/* Vacation Balances Cards */}
+          {/* Vacation Balances Cards (Showing All Years with Year Badges) */}
           <div style={{ background: '#f8fafc', padding: '1.5rem', borderRadius: '12px', marginBottom: '2rem', border: '1px solid #e2e8f0' }}>
-            <h3 style={{ marginTop: 0, color: '#1e293b', fontSize: '1.1rem', marginBottom: '1rem' }}>📊 Vacation Balances</h3>
-            {employeeBalances.length === 0 ? (
-              <p style={{ color: '#64748b', margin: 0 }}>No balance records found.</p>
-            ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '1rem' }}>
-                {employeeBalances.map((bal, idx) => {
-                  const total = bal.balance ?? bal.Balance ?? 0;
-                  const used = bal.used ?? bal.Used ?? 0;
-                  const typeName = bal.vacationType?.name || bal.VacationTypeName || vacationTypes.find(vt => vt.id === bal.vacationTypeId)?.name || `Type #${bal.vacationTypeId}`;
-                  return (
-                    <div key={idx} style={{ background: '#fff', padding: '1.25rem', borderRadius: '10px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)', border: '1px solid #e2e8f0' }}>
-                      <h4 style={{ margin: '0 0 8px 0', color: '#2563eb', fontSize: '1.05rem' }}>{typeName}</h4>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', color: '#64748b', marginBottom: '4px' }}>
-                        <span>Total Allowance:</span>
-                        <strong style={{ color: '#1e293b' }}>{total}</strong>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', color: '#64748b', marginBottom: '4px' }}>
-                        <span>Used Days:</span>
-                        <strong style={{ color: '#dc2626' }}>{used}</strong>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.95rem', fontWeight: '700', color: '#16a34a', marginTop: '8px', paddingTop: '6px', borderTop: '1px dashed #e2e8f0' }}>
-                        <span>Remaining:</span>
-                        <span>{total - used}</span>
-                      </div>
+            <h3 style={{ marginTop: 0, color: '#1e293b', fontSize: '1.1rem', marginBottom: '1rem' }}>📊 Vacation Balances (All Years)</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '1rem' }}>
+              {employeeBalances.map((bal, idx) => {
+                const total = bal.balance ?? bal.Balance ?? 0;
+                const used = bal.used ?? bal.Used ?? 0;
+                const year = bal.year ?? bal.Year ?? 'Current';
+                const typeName = bal.vacationType?.name || bal.VacationTypeName || vacationTypes.find(vt => vt.id === bal.vacationTypeId)?.name || `Type #${bal.vacationTypeId}`;
+                
+                return (
+                  <div key={idx} style={{ background: '#fff', padding: '1.25rem', borderRadius: '10px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)', border: '1px solid #e2e8f0', position: 'relative' }}>
+                    <span style={{ position: 'absolute', top: '10px', right: '10px', background: '#e0e7ff', color: '#3730a3', fontSize: '0.75rem', fontWeight: '700', padding: '2px 8px', borderRadius: '6px' }}>
+                      {year}
+                    </span>
+                    <h4 style={{ margin: '0 0 8px 0', color: '#2563eb', fontSize: '1.05rem' }}>{typeName}</h4>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', color: '#64748b', marginBottom: '4px' }}>
+                      <span>Total Allowance:</span>
+                      <strong style={{ color: '#1e293b' }}>{total}</strong>
                     </div>
-                  );
-                })}
-              </div>
-            )}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', color: '#64748b', marginBottom: '4px' }}>
+                      <span>Used Days:</span>
+                      <strong style={{ color: '#dc2626' }}>{used}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.95rem', fontWeight: '700', color: '#16a34a', marginTop: '8px', paddingTop: '6px', borderTop: '1px dashed #e2e8f0' }}>
+                      <span>Remaining:</span>
+                      <span>{total - used}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {/* Vacation History Table */}
@@ -275,7 +340,8 @@ export default function AdminDashboard({ onLogout }) {
                     <th style={{ padding: '12px' }}>Vacation Type</th>
                     <th style={{ padding: '12px' }}>From Date</th>
                     <th style={{ padding: '12px' }}>To Date</th>
-                    <th style={{ padding: '12px' }}>Days Count</th>
+                    <th style={{ padding: '12px' }}>Working Days (Excl. Weekends)</th>
+                    <th style={{ padding: '12px' }}>Total Days (Incl. Weekends)</th>
                     <th style={{ padding: '12px' }}>Requested At</th>
                     <th style={{ padding: '12px' }}>Status</th>
                   </tr>
@@ -283,9 +349,7 @@ export default function AdminDashboard({ onLogout }) {
                 <tbody>
                   {employeeRequests.length === 0 ? (
                     <tr>
-                      <td colSpan="6" style={{ padding: '20px', textAlign: 'center', color: '#94a3b8', fontSize: '0.9rem' }}>
-                        No vacation requests found for this employee yet.
-                      </td>
+                      <td colSpan="7" style={{ padding: '20px', textAlign: 'center', color: '#94a3b8', fontSize: '0.9rem' }}>No vacation requests found.</td>
                     </tr>
                   ) : (
                     employeeRequests.map((req, idx) => {
@@ -294,10 +358,20 @@ export default function AdminDashboard({ onLogout }) {
                       const endDate = req.endDate ? new Date(req.endDate) : null;
                       const requestedAt = req.createdAt || req.CreatedAt || req.requestedAt || new Date();
                       
-                      let daysCount = '-';
+                      let totalCalendarDays = '-';
+                      let workingDays = '-';
+
                       if (startDate && endDate) {
                         const diffTime = Math.abs(endDate - startDate);
-                        daysCount = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+                        totalCalendarDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+                        
+                        workingDays = 0;
+                        for (var d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
+                          const dayOfWeek = d.getDay();
+                          if (dayOfWeek !== 5 && dayOfWeek !== 6) {
+                            workingDays++;
+                          }
+                        }
                       }
 
                       return (
@@ -305,7 +379,8 @@ export default function AdminDashboard({ onLogout }) {
                           <td style={{ padding: '12px', fontWeight: '600', color: '#2563eb' }}>{reqTypeName}</td>
                           <td style={{ padding: '12px', color: '#334155' }}>{startDate ? startDate.toLocaleDateString() : ''}</td>
                           <td style={{ padding: '12px', color: '#334155' }}>{endDate ? endDate.toLocaleDateString() : ''}</td>
-                          <td style={{ padding: '12px', fontWeight: '700', color: '#1e293b' }}>{daysCount} days</td>
+                          <td style={{ padding: '12px', fontWeight: '700', color: '#16a34a' }}>{workingDays} days</td>
+                          <td style={{ padding: '12px', fontWeight: '600', color: '#64748b' }}>{totalCalendarDays} days</td>
                           <td style={{ padding: '12px', color: '#64748b' }}>{new Date(requestedAt).toLocaleDateString()}</td>
                           <td style={{ padding: '12px', color: '#16a34a', fontWeight: '600' }}>Submitted</td>
                         </tr>
@@ -317,7 +392,6 @@ export default function AdminDashboard({ onLogout }) {
             </div>
           </div>
 
-          {/* Edit Details & Request Vacation Forms Grid */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem' }}>
             <div style={{ background: '#f8fafc', padding: '1.75rem', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
               <h3 style={{ marginTop: 0, color: '#1e293b', fontSize: '1.1rem' }}>✏️ Edit Profile Details</h3>
@@ -335,8 +409,10 @@ export default function AdminDashboard({ onLogout }) {
                   <input type="email" value={editForm.email} onChange={(e) => setEditForm({...editForm, email: e.target.value})} style={inputStyle} required />
                 </div>
                 <div style={{ marginBottom: '1.25rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>Birthdate</label>
-                  <input type="date" value={editForm.birthdate} onChange={(e) => setEditForm({...editForm, birthdate: e.target.value})} style={inputStyle} required />
+                  <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>Branch Assignment</label>
+                  <select value={editForm.branchId} onChange={(e) => setEditForm({...editForm, branchId: e.target.value})} style={inputStyle} required>
+                    {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>
                 </div>
                 <button type="submit" style={{ padding: '10px 18px', background: '#16a34a', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>Save Changes</button>
               </form>
@@ -354,11 +430,25 @@ export default function AdminDashboard({ onLogout }) {
                 </div>
                 <div style={{ marginBottom: '1rem' }}>
                   <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>Start Date</label>
-                  <input type="date" min={todayStr} value={vacationForm.startDate} onChange={(e) => setVacationForm({...vacationForm, startDate: e.target.value})} style={inputStyle} required />
+                  <input 
+                    type="date" 
+                    min={todayStr} 
+                    value={vacationForm.startDate} 
+                    onChange={(e) => setVacationForm({...vacationForm, startDate: e.target.value})} 
+                    style={inputStyle} 
+                    required 
+                  />
                 </div>
                 <div style={{ marginBottom: '1.25rem' }}>
                   <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>End Date</label>
-                  <input type="date" min={vacationForm.startDate || todayStr} value={vacationForm.endDate} onChange={(e) => setVacationForm({...vacationForm, endDate: e.target.value})} style={inputStyle} required />
+                  <input 
+                    type="date" 
+                    min={vacationForm.startDate || todayStr} 
+                    value={vacationForm.endDate} 
+                    onChange={(e) => setVacationForm({...vacationForm, endDate: e.target.value})} 
+                    style={inputStyle} 
+                    required 
+                  />
                 </div>
                 <button type="submit" style={{ padding: '10px 18px', background: '#2563eb', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>Submit Request</button>
               </form>
@@ -367,28 +457,56 @@ export default function AdminDashboard({ onLogout }) {
         </div>
       )}
 
-      {/* TAB 2: COMPANY & SETTINGS */}
+      {/* TAB 2: COMPANY & BRANCH SETTINGS */}
       {activeTab === 'settings' && (
         <div style={{ background: '#ffffff', padding: '2.5rem', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
-          <h2 style={{ marginTop: 0, color: '#1e293b', fontSize: '1.5rem', marginBottom: '0.5rem' }}>Company Settings</h2>
-          <p style={{ color: '#64748b', fontSize: '1.05rem', marginBottom: '2rem' }}>Configure rules and overview for <strong>{companyDetails?.name || 'Company'}</strong></p>
-          
-          <h3 style={{ fontSize: '1.1rem', color: '#1e293b', marginBottom: '1rem' }}>📦 Configured Vacation Types</h3>
-          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginBottom: '2.5rem' }}>
-            {vacationTypes.map(vt => (
-              <div key={vt.id} style={{ background: '#f8fafc', padding: '1rem 1.25rem', borderRadius: '10px', border: '1px solid #e2e8f0', minWidth: '180px' }}>
-                <h4 style={{ margin: '0 0 4px 0', color: '#2563eb' }}>{vt.name}</h4>
-                <p style={{ margin: 0, fontSize: '0.85rem', color: '#64748b' }}>Default Allowance: <strong>{vt.defaultAllowance} days</strong></p>
-              </div>
-            ))}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+            <div>
+              <h2 style={{ margin: 0, color: '#1e293b', fontSize: '1.5rem' }}>Branch Settings</h2>
+              <p style={{ margin: '4px 0 0 0', color: '#64748b', fontSize: '1rem' }}>Manage independent branches & weekends for <strong>{companyDetails?.name || 'Company'}</strong></p>
+            </div>
+            <button 
+              onClick={() => setShowAddBranch(true)} 
+              style={{ padding: '10px 20px', background: '#16a34a', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '700' }}
+            >
+              ➕ Add New Branch
+            </button>
           </div>
 
-          <h3 style={{ fontSize: '1.1rem', color: '#1e293b', marginBottom: '0.5rem' }}>📅 Manage Company Weekend Days</h3>
-          <p style={{ color: '#64748b', fontSize: '0.9rem', marginBottom: '1rem' }}>Select the days of the week that act as weekends for your company. Changes are saved automatically upon selection.</p>
+          {showAddBranch && (
+            <div style={{ background: '#f8fafc', padding: '1.5rem', borderRadius: '12px', border: '1px solid #cbd5e1', marginBottom: '2rem' }}>
+              <h3 style={{ marginTop: 0, color: '#1e293b' }}>Create New Branch</h3>
+              <form onSubmit={handleCreateBranch} style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                <div style={{ flex: 1, minWidth: '220px' }}>
+                  <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>Branch Name</label>
+                  <input type="text" placeholder="e.g. New Cairo Branch" value={newBranchName} onChange={(e) => setNewBranchName(e.target.value)} style={inputStyle} required />
+                </div>
+                <div style={{ flex: 1, minWidth: '220px' }}>
+                  <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>Location / City</label>
+                  <input type="text" placeholder="e.g. 5th Settlement" value={newBranchLocation} onChange={(e) => setNewBranchLocation(e.target.value)} style={inputStyle} />
+                </div>
+                <button type="submit" style={{ padding: '12px 20px', background: '#2563eb', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>Save Branch</button>
+                <button type="button" onClick={() => setShowAddBranch(false)} style={{ padding: '12px 16px', background: '#e2e8f0', color: '#475569', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>Cancel</button>
+              </form>
+            </div>
+          )}
+
+          <div style={{ marginBottom: '2rem', maxWidth: '400px' }}>
+            <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>Select Branch to Manage Weekends</label>
+            <select 
+              value={selectedBranchId} 
+              onChange={(e) => fetchBranchWeekends(Number(e.target.value))} 
+              style={inputStyle}
+            >
+              {branches.map(b => <option key={b.id} value={b.id}>{b.name} ({b.location || 'HQ'})</option>)}
+            </select>
+          </div>
+
+          <h3 style={{ fontSize: '1.1rem', color: '#1e293b', marginBottom: '0.5rem' }}>📅 Weekend Days for Selected Branch</h3>
+          <p style={{ color: '#64748b', fontSize: '0.9rem', marginBottom: '1rem' }}>Click days below to toggle them on or off for this specific branch.</p>
           
           {settingsMessage && <div style={{ padding: '12px 16px', background: settingsMessage.includes('✅') ? '#dcfce7' : '#fee2e2', color: settingsMessage.includes('✅') ? '#166534' : '#991b1b', borderRadius: '8px', marginBottom: '1.5rem', fontWeight: '600' }}>{settingsMessage}</div>}
           
-          {/* Interactive Day Selection Checkboxes/Pills */}
           <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
             {ALL_DAYS.map((day) => {
               const isSelected = weekendDays.includes(day);
@@ -432,4 +550,4 @@ const tabStyle = (active) => ({
   transition: 'all 0.15s ease'
 });
 
-const inputStyle = { width: '100%', padding: '12px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box', fontSize: '0.95rem', outline: 'none', background: '#ffffff' };
+const inputStyle = { width: '100%', padding: '12px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box', fontSize: '0.95rem', outline: 'none', background: '#ffffff', color: '#1e293b' };

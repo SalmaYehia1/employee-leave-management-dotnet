@@ -17,20 +17,26 @@ public class EmployeeService : IEmployeeService
         _hubContext = hubContext;
     }
 
-    public async Task<List<Employee>> GetAllAsync(int companyId) =>
-        await _context.Employees
+    public async Task<List<Employee>> GetAllAsync(int companyId)
+    {
+        var currentYear = DateTime.UtcNow.Year;
+        return await _context.Employees
             .Where(e => e.CompanyId == companyId)
-            .Include(e => e.VacationBalances)
+            .Include(e => e.VacationBalances.Where(b => b.Year == currentYear))
             .ToListAsync();
+    }
 
-    public async Task<Employee?> GetByIdAsync(int id, int companyId) =>
-        await _context.Employees
+    public async Task<Employee?> GetByIdAsync(int id, int companyId)
+    {
+        var currentYear = DateTime.UtcNow.Year;
+        return await _context.Employees
             .Where(e => e.CompanyId == companyId)
-            .Include(e => e.VacationBalances)
+            .Include(e => e.VacationBalances.Where(b => b.Year == currentYear))
                 .ThenInclude(b => b.VacationType)
             .Include(e => e.VacationRequests)
                 .ThenInclude(r => r.VacationType)
             .FirstOrDefaultAsync(e => e.Id == id);
+    }
 
     public async Task<Employee> CreateEmployeeAsync(int companyId, string firstName, string middleName, string lastName, string? email, int genderTypeId, DateTime birthdate)
     {
@@ -49,11 +55,14 @@ public class EmployeeService : IEmployeeService
             .Where(v => v.CompanyId == companyId)
             .ToListAsync();
 
+        var currentYear = DateTime.Now.Year;
+
         foreach (var type in vacationTypes)
         {
             employee.VacationBalances.Add(new EmployeeVacationBalance
             {
                 VacationTypeId = type.Id,
+                Year = currentYear,
                 Balance = type.DefaultAllowance,
                 Used = 0
             });
@@ -80,9 +89,10 @@ public class EmployeeService : IEmployeeService
 
     public async Task<List<Employee>> SearchEmployeesAsync(string name, int companyId)
     {
+        var currentYear = DateTime.UtcNow.Year;
         var baseQuery = _context.Employees
             .Where(e => e.CompanyId == companyId)
-            .Include(e => e.VacationBalances)
+            .Include(e => e.VacationBalances.Where(b => b.Year == currentYear))
             .AsQueryable();
 
         if (string.IsNullOrWhiteSpace(name))
@@ -130,9 +140,10 @@ public class EmployeeService : IEmployeeService
         string? email, int genderTypeId, DateTime birthdate, string employeeRowVersion,
         List<int> balanceIds, List<int> balances, List<int> useds, List<string> rowVersions)
     {
+        var currentYear = DateTime.UtcNow.Year;
         var employee = await _context.Employees
             .Where(e => e.CompanyId == companyId)
-            .Include(e => e.VacationBalances)
+            .Include(e => e.VacationBalances.Where(b => b.Year == currentYear))
             .FirstOrDefaultAsync(e => e.Id == id);
 
         if (employee == null) return (false, false);

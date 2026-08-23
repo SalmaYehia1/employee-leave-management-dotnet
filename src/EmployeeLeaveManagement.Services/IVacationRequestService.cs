@@ -9,6 +9,7 @@ public interface IVacationRequestService
     Task<List<VacationType>> GetAllVacationTypesAsync(int companyId);
     Task<VacationType?> GetVacationTypeByIdAsync(int id);
     Task UpdateVacationTypeAsync(int id, string name, int defaultAllowance);
-    Task<List<string>> GetWeekendDaysAsync(int companyId);
-    Task UpdateWeekendDaysAsync(int companyId, List<string> dayNames);
+    Task<List<string>> GetWeekendDaysAsync(int branchId);
+    Task UpdateWeekendDaysAsync(int branchId, List<string> dayNames);
+    Task CreateYearlyBalancesAsync(int year);
 }

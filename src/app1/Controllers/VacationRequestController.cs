@@ -1,72 +1,75 @@
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using EmployeeLeaveManagement.Services;
-using app1.Dtos;
-using app1.Extensions;
+using EmployeeLeaveManagement.Repository;
+using EmployeeLeaveManagement.Services.Hubs;
 
-namespace app1.Controllers;
+namespace EmployeeLeaveManagement.Api.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
 public class VacationRequestController : ControllerBase
 {
     private readonly IVacationRequestService _vacationRequestService;
+    private readonly AppDbContext _context;
+    private readonly IHubContext<VacationHub> _hubContext;
 
-    public VacationRequestController(IVacationRequestService vacationRequestService)
+    public VacationRequestController(
+        IVacationRequestService vacationRequestService, 
+        AppDbContext context,
+        IHubContext<VacationHub> hubContext)
     {
         _vacationRequestService = vacationRequestService;
+        _context = context;
+        _hubContext = hubContext;
     }
 
     [HttpPost]
-    public async Task<IActionResult> CreateRequest([FromBody] CreateVacationRequestDto dto)
+    public async Task<IActionResult> AddVacationRequest([FromBody] VacationRequestDto dto)
     {
-        if (!ModelState.IsValid) return BadRequest(ModelState);
+        var companyIdClaim = User.FindFirst("companyId")?.Value;
+        if (string.IsNullOrEmpty(companyIdClaim) || !int.TryParse(companyIdClaim, out int companyId))
+            return Unauthorized();
 
-        var companyId = User.GetCompanyId();
-
-        if (!User.IsAdmin() && User.GetEmployeeId() != dto.EmployeeId)
-            return Forbid();
+        var employee = await _context.Employees.FindAsync(dto.EmployeeId);
+        if (employee == null || employee.CompanyId != companyId)
+            return BadRequest("Employee does not belong to your company.");
 
         var (success, error) = await _vacationRequestService.AddVacationRequestAsync(
-            dto.EmployeeId, dto.VacationTypeId, dto.StartDate, dto.EndDate, companyId);
+            dto.EmployeeId, 
+            dto.VacationTypeId, 
+            dto.StartDate, 
+            dto.EndDate, 
+            companyId
+        );
 
-        if (!success) return BadRequest(error ?? "Request failed.");
+        if (!success)
+            return BadRequest(error);
 
-        return Ok(new { message = "Vacation request added successfully." });
+        // Broadcast real-time update when a vacation request is submitted
+        await _hubContext.Clients.All.SendAsync("EmployeeUpdated", new { employeeId = dto.EmployeeId });
+
+        return Ok(new { message = "Vacation request submitted successfully." });
     }
 
     [HttpGet("types")]
     public async Task<IActionResult> GetVacationTypes()
     {
-        var companyId = User.GetCompanyId();
+        var companyIdClaim = User.FindFirst("companyId")?.Value;
+        if (string.IsNullOrEmpty(companyIdClaim) || !int.TryParse(companyIdClaim, out int companyId))
+            return Unauthorized();
+
         var types = await _vacationRequestService.GetAllVacationTypesAsync(companyId);
         return Ok(types);
     }
+}
 
-    [HttpPost("types")]
-    [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> CreateVacationType([FromBody] CreateVacationTypeDto dto)
-    {
-        if (!ModelState.IsValid) return BadRequest(ModelState);
-
-        var companyId = User.GetCompanyId();
-        await _vacationRequestService.AddVacationTypeAsync(companyId, dto.Name, dto.DefaultAllowance);
-        return Ok(new { message = "Vacation type created." });
-    }
-
-    [HttpPut("types/{id}")]
-    [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> EditVacationType(int id, [FromBody] EditVacationTypeDto dto)
-    {
-        if (id != dto.Id) return BadRequest("ID mismatch.");
-        if (!ModelState.IsValid) return BadRequest(ModelState);
-
-        var companyId = User.GetCompanyId();
-        var type = await _vacationRequestService.GetVacationTypeByIdAsync(dto.Id);
-        if (type == null || type.CompanyId != companyId) return NotFound();
-
-        await _vacationRequestService.UpdateVacationTypeAsync(dto.Id, dto.Name, dto.DefaultAllowance);
-        return NoContent();
-    }
+public class VacationRequestDto
+{
+    public int EmployeeId { get; set; }
+    public int VacationTypeId { get; set; }
+    public DateTime StartDate { get; set; }
+    public DateTime EndDate { get; set; }
 }

@@ -1,3 +1,4 @@
+using Hangfire;
 
 using Microsoft.EntityFrameworkCore;
 using EmployeeLeaveManagement.Services.Hubs;
@@ -37,10 +38,15 @@ builder.Services.AddSwaggerGen();
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
+builder.Services.AddHangfire(config => config
+    .UseSqlServerStorage(builder.Configuration.GetConnectionString("DefaultConnection")));
+builder.Services.AddHangfireServer();
+
 builder.Services.AddScoped<IEmployeeService, EmployeeService>();
 builder.Services.AddScoped<IVacationStrategyFactory, VacationStrategyFactory>();
 builder.Services.AddScoped<IVacationRequestService, VacationRequestService>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
+builder.Services.AddScoped<ILeaveAccrualService, LeaveAccrualService>();
 
 builder.Services.AddAuthorization();
 builder.Services.AddIdentityCore<ApplicationUser>(options =>
@@ -105,5 +111,11 @@ app.UseCors("AllowReactApp");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapHub<VacationHub>("/vacationHub");
+app.UseHangfireDashboard("/hangfire");
+
+RecurringJob.AddOrUpdate<ILeaveAccrualService>(
+    "yearly-balance-reset",
+    service => service.ProcessYearlyResetAsync(),
+    Cron.Yearly(1, 1));
 app.MapControllers();
 app.Run();
