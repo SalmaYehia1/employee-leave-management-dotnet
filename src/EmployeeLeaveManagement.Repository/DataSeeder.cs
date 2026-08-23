@@ -8,14 +8,26 @@ public static class DataSeeder
 {
     public static async Task SeedAsync(AppDbContext context, string seedDataFolderPath)
     {
-        // 0. Ensure a default company exists — every seeded record below
-        // will belong to this company.
-        var defaultCompany = await context.Companies.FirstOrDefaultAsync(c => c.Name == "Demo Company");
-        if (defaultCompany == null)
+        // 0. Seed companies, each with its own nested VacationTypes and
+        // WeekendDays. EF wires up CompanyId automatically from the graph
+        // because Company.VacationTypes / Company.WeekendDays are real
+        // navigation properties on the entity.
+        var companiesPath = Path.Combine(seedDataFolderPath, "companies.json");
+        if (File.Exists(companiesPath))
         {
-            defaultCompany = new Company { Name = "Demo Company", Slug = "demo-company" };
-            context.Companies.Add(defaultCompany);
+            var jsonData = await File.ReadAllTextAsync(companiesPath);
+            var items = JsonSerializer.Deserialize<List<Company>>(jsonData) ?? new();
+            var existingSlugs = await context.Companies.Select(c => c.Slug).ToListAsync();
+            var newItems = items.Where(i => !existingSlugs.Contains(i.Slug)).ToList();
+            if (newItems.Any()) await context.Companies.AddRangeAsync(newItems);
             await context.SaveChangesAsync();
+        }
+
+        var companies = await context.Companies.OrderBy(c => c.Id).ToListAsync();
+        if (!companies.Any())
+        {
+            throw new InvalidOperationException(
+                "No companies found. Add at least one entry to companies.json.");
         }
 
         var skillsPath = Path.Combine(seedDataFolderPath, "skills.json");
@@ -28,21 +40,6 @@ public static class DataSeeder
             if (newItems.Any()) await context.Skills.AddRangeAsync(newItems);
         }
 
-        var vacationTypesPath = Path.Combine(seedDataFolderPath, "vacationTypes.json");
-        if (File.Exists(vacationTypesPath))
-        {
-            var jsonData = await File.ReadAllTextAsync(vacationTypesPath);
-            var items = JsonSerializer.Deserialize<List<VacationType>>(jsonData) ?? new();
-            var existingNames = await context.VacationTypes.Select(v => v.Name).ToListAsync();
-            var newItems = items.Where(i => !existingNames.Contains(i.Name)).ToList();
-            foreach (var item in newItems)
-            {
-                item.CompanyId = defaultCompany.Id;
-            }
-            if (newItems.Any()) await context.VacationTypes.AddRangeAsync(newItems);
-        }
-        await context.SaveChangesAsync();
-
         var genderTypesPath = Path.Combine(seedDataFolderPath, "genderTypes.json");
         if (File.Exists(genderTypesPath))
         {
@@ -54,21 +51,9 @@ public static class DataSeeder
         }
         await context.SaveChangesAsync();
 
-        var weekendDaysPath = Path.Combine(seedDataFolderPath, "weekendDays.json");
-        if (File.Exists(weekendDaysPath))
-        {
-            var jsonData = await File.ReadAllTextAsync(weekendDaysPath);
-            var items = JsonSerializer.Deserialize<List<WeekendDay>>(jsonData) ?? new();
-            var existingNames = await context.WeekendDays.Select(w => w.DayName).ToListAsync();
-            var newItems = items.Where(i => !existingNames.Contains(i.DayName)).ToList();
-            foreach (var item in newItems)
-            {
-                item.CompanyId = defaultCompany.Id;
-            }
-            if (newItems.Any()) await context.WeekendDays.AddRangeAsync(newItems);
-        }
-        await context.SaveChangesAsync();
-
+        // Employees: distribute round-robin across every seeded company, so
+        // each employee belongs to exactly one company, and pulls vacation
+        // balances only from that same company's vacation types.
         var employeesPath = Path.Combine(seedDataFolderPath, "employees.json");
         if (File.Exists(employeesPath))
         {
@@ -79,15 +64,18 @@ public static class DataSeeder
 
             if (newItems.Any())
             {
-                var vacationTypes = await context.VacationTypes
-                    .Where(v => v.CompanyId == defaultCompany.Id)
-                    .ToListAsync();
+                // Cache each company's vacation types so we don't re-query per employee.
+                var vacationTypesByCompany = companies.ToDictionary(
+                    c => c.Id,
+                    c => context.VacationTypes.Where(v => v.CompanyId == c.Id).ToList());
 
-                foreach (var employee in newItems)
+                for (int i = 0; i < newItems.Count; i++)
                 {
-                    employee.CompanyId = defaultCompany.Id;
+                    var employee = newItems[i];
+                    var company = companies[i % companies.Count]; // round-robin assignment
+                    employee.CompanyId = company.Id;
 
-                    foreach (var type in vacationTypes)
+                    foreach (var type in vacationTypesByCompany[company.Id])
                     {
                         employee.VacationBalances.Add(new EmployeeVacationBalance
                         {
@@ -102,13 +90,22 @@ public static class DataSeeder
         }
         await context.SaveChangesAsync();
 
+        // Sample vacation requests: for each company, book a couple of
+        // requests against its own "Casual" type if one exists.
         if (!await context.VacationRequests.AnyAsync())
         {
-            var sampleEmployees = await context.Employees.Take(5).ToListAsync();
-            var casualType = await context.VacationTypes.FirstOrDefaultAsync(v => v.Name == "Casual");
-            if (casualType != null)
+            foreach (var company in companies)
             {
-                foreach (var emp in sampleEmployees)
+                var casualType = await context.VacationTypes
+                    .FirstOrDefaultAsync(v => v.CompanyId == company.Id && v.Name == "Casual");
+                if (casualType == null) continue;
+
+                var companyEmployees = await context.Employees
+                    .Where(e => e.CompanyId == company.Id)
+                    .Take(3)
+                    .ToListAsync();
+
+                foreach (var emp in companyEmployees)
                 {
                     var balance = await context.EmployeeVacationBalances
                         .FirstOrDefaultAsync(b => b.EmployeeId == emp.Id && b.VacationTypeId == casualType.Id);

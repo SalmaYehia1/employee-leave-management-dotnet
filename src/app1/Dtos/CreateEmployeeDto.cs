@@ -5,6 +5,9 @@ namespace app1.Dtos;
 public class CreateEmployeeDto
 {
     [Required]
+    public int CompanyId { get; set; }
+
+    [Required]
     public string FirstName { get; set; } = string.Empty;
 
     public string MiddleName { get; set; } = string.Empty;

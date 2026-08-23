@@ -39,7 +39,7 @@ public class EmployeeController : ControllerBase
         if (!ModelState.IsValid) return BadRequest(ModelState);
 
         var employee = await _employeeService.CreateEmployeeAsync(
-            dto.FirstName, dto.MiddleName, dto.LastName, dto.Email, dto.GenderTypeId, dto.Birthdate);
+            dto.CompanyId, dto.FirstName, dto.MiddleName, dto.LastName, dto.Email, dto.GenderTypeId, dto.Birthdate);
 
         return CreatedAtAction(nameof(GetById), new { id = employee.Id }, employee);
     }

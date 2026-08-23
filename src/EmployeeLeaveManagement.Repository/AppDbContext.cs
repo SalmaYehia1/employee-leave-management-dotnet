@@ -1,9 +1,10 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using EmployeeLeaveManagement.Domain;
 
 namespace EmployeeLeaveManagement.Repository;
 
-public class AppDbContext : DbContext
+public class AppDbContext : IdentityDbContext<ApplicationUser>
 {
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
     {
@@ -21,6 +22,12 @@ public class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<ApplicationUser>()
+            .HasOne(u => u.Company)
+            .WithMany()
+            .HasForeignKey(u => u.CompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<EmployeeVacationBalance>()
             .HasIndex(b => new { b.EmployeeId, b.VacationTypeId })
@@ -46,12 +53,12 @@ public class AppDbContext : DbContext
             .HasOne(v => v.Company)
             .WithMany(c => c.VacationTypes)
             .HasForeignKey(v => v.CompanyId)
-            .OnDelete(DeleteBehavior.Cascade);
+            .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<WeekendDay>()
             .HasOne(w => w.Company)
             .WithMany(c => c.WeekendDays)
             .HasForeignKey(w => w.CompanyId)
-            .OnDelete(DeleteBehavior.Cascade);
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

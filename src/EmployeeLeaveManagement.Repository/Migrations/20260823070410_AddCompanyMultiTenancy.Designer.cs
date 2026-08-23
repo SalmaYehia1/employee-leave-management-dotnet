@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace EmployeeLeaveManagement.Repository.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20260823064437_AddCompanyMultiTenancy")]
+    [Migration("20260823070410_AddCompanyMultiTenancy")]
     partial class AddCompanyMultiTenancy
     {
         /// <inheritdoc />
@@ -307,7 +307,7 @@ namespace EmployeeLeaveManagement.Repository.Migrations
                     b.HasOne("EmployeeLeaveManagement.Domain.Company", "Company")
                         .WithMany("VacationTypes")
                         .HasForeignKey("CompanyId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Company");
@@ -318,7 +318,7 @@ namespace EmployeeLeaveManagement.Repository.Migrations
                     b.HasOne("EmployeeLeaveManagement.Domain.Company", "Company")
                         .WithMany("WeekendDays")
                         .HasForeignKey("CompanyId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Company");

@@ -5,6 +5,9 @@ namespace app1.Dtos;
 public class CreateVacationTypeDto
 {
     [Required]
+    public int CompanyId { get; set; }
+
+    [Required]
     public string Name { get; set; } = string.Empty;
 
     [Required]

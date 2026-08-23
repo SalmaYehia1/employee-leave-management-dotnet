@@ -1,0 +1,50 @@
+[
+  {
+    "Name": "Nile Software Solutions",
+    "Slug": "nile-software-solutions",
+    "VacationTypes": [
+      { "Name": "Casual", "DefaultAllowance": 7 },
+      { "Name": "Schedule", "DefaultAllowance": 14 }
+    ],
+    "WeekendDays": [
+      { "DayName": "Friday" },
+      { "DayName": "Saturday" }
+    ]
+  },
+  {
+    "Name": "Alexandria Tech Hub",
+    "Slug": "alexandria-tech-hub",
+    "VacationTypes": [
+      { "Name": "Annual", "DefaultAllowance": 21 },
+      { "Name": "Sick", "DefaultAllowance": 10 }
+    ],
+    "WeekendDays": [
+      { "DayName": "Friday" },
+      { "DayName": "Saturday" }
+    ]
+  },
+  {
+    "Name": "Delta Digital Systems",
+    "Slug": "delta-digital-systems",
+    "VacationTypes": [
+      { "Name": "Casual", "DefaultAllowance": 10 },
+      { "Name": "Emergency", "DefaultAllowance": 5 }
+    ],
+    "WeekendDays": [
+      { "DayName": "Saturday" },
+      { "DayName": "Sunday" }
+    ]
+  },
+  {
+    "Name": "Enozom Tech Solutions",
+    "Slug": "enozom-tech",
+    "VacationTypes": [
+      { "Name": "Annual", "DefaultAllowance": 14 },
+      { "Name": "Sick", "DefaultAllowance": 7 }
+    ],
+    "WeekendDays": [
+      { "DayName": "Friday" },
+      { "DayName": "Saturday" }
+    ]
+  }
+]

@@ -29,9 +29,9 @@ public class VacationRequestController : ControllerBase
     }
 
     [HttpGet("types")]
-    public async Task<IActionResult> GetVacationTypes()
+    public async Task<IActionResult> GetVacationTypes([FromQuery] int companyId)
     {
-        var types = await _vacationRequestService.GetAllVacationTypesAsync();
+        var types = await _vacationRequestService.GetAllVacationTypesAsync(companyId);
         return Ok(types);
     }
 
@@ -40,7 +40,7 @@ public class VacationRequestController : ControllerBase
     {
         if (!ModelState.IsValid) return BadRequest(ModelState);
 
-        await _vacationRequestService.AddVacationTypeAsync(dto.Name, dto.DefaultAllowance);
+        await _vacationRequestService.AddVacationTypeAsync(dto.CompanyId, dto.Name, dto.DefaultAllowance);
         return Ok(new { message = "Vacation type created." });
     }
 

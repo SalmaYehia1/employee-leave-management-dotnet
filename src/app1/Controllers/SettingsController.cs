@@ -15,16 +15,16 @@ public class SettingsController : ControllerBase
     }
 
     [HttpGet("weekend-days")]
-    public async Task<IActionResult> GetWeekendDays()
+    public async Task<IActionResult> GetWeekendDays([FromQuery] int companyId)
     {
-        var days = await _vacationRequestService.GetWeekendDaysAsync();
+        var days = await _vacationRequestService.GetWeekendDaysAsync(companyId);
         return Ok(days);
     }
 
     [HttpPost("weekend-days")]
-    public async Task<IActionResult> UpdateWeekendDays([FromBody] List<string> dayNames)
+    public async Task<IActionResult> UpdateWeekendDays([FromQuery] int companyId, [FromBody] List<string> dayNames)
     {
-        await _vacationRequestService.UpdateWeekendDaysAsync(dayNames);
+        await _vacationRequestService.UpdateWeekendDaysAsync(companyId, dayNames);
         return NoContent();
     }
 }

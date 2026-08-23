@@ -28,10 +28,11 @@ public class EmployeeService : IEmployeeService
                 .ThenInclude(r => r.VacationType)
             .FirstOrDefaultAsync(e => e.Id == id);
 
-    public async Task<Employee> CreateEmployeeAsync(string firstName, string middleName, string lastName, string? email, int genderTypeId, DateTime birthdate)
+    public async Task<Employee> CreateEmployeeAsync(int companyId, string firstName, string middleName, string lastName, string? email, int genderTypeId, DateTime birthdate)
     {
         var employee = new Employee
         {
+            CompanyId = companyId,
             FirstName = firstName,
             MiddleName = middleName,
             LastName = lastName,
@@ -40,7 +41,10 @@ public class EmployeeService : IEmployeeService
             Birthdate = birthdate
         };
 
-        var vacationTypes = await _context.VacationTypes.ToListAsync();
+        var vacationTypes = await _context.VacationTypes
+            .Where(v => v.CompanyId == companyId)
+            .ToListAsync();
+
         foreach (var type in vacationTypes)
         {
             employee.VacationBalances.Add(new EmployeeVacationBalance
