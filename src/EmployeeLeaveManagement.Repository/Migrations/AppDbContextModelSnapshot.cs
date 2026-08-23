@@ -22,6 +22,27 @@ namespace EmployeeLeaveManagement.Repository.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("EmployeeLeaveManagement.Domain.Company", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Companies");
+                });
+
             modelBuilder.Entity("EmployeeLeaveManagement.Domain.Employee", b =>
                 {
                     b.Property<int>("Id")
@@ -32,6 +53,9 @@ namespace EmployeeLeaveManagement.Repository.Migrations
 
                     b.Property<DateTime>("Birthdate")
                         .HasColumnType("datetime2");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("int");
 
                     b.Property<string>("Email")
                         .HasColumnType("nvarchar(max)");
@@ -51,7 +75,15 @@ namespace EmployeeLeaveManagement.Repository.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
 
                     b.HasIndex("GenderTypeId");
 
@@ -171,6 +203,9 @@ namespace EmployeeLeaveManagement.Repository.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("int");
+
                     b.Property<int>("DefaultAllowance")
                         .HasColumnType("int");
 
@@ -179,6 +214,8 @@ namespace EmployeeLeaveManagement.Repository.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
 
                     b.ToTable("VacationTypes");
                 });
@@ -191,22 +228,35 @@ namespace EmployeeLeaveManagement.Repository.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("int");
+
                     b.Property<string>("DayName")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CompanyId");
+
                     b.ToTable("WeekendDays");
                 });
 
             modelBuilder.Entity("EmployeeLeaveManagement.Domain.Employee", b =>
                 {
+                    b.HasOne("EmployeeLeaveManagement.Domain.Company", "Company")
+                        .WithMany("Employees")
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("EmployeeLeaveManagement.Domain.GenderType", "GenderType")
                         .WithMany("Employees")
                         .HasForeignKey("GenderTypeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Company");
 
                     b.Navigation("GenderType");
                 });
@@ -247,6 +297,37 @@ namespace EmployeeLeaveManagement.Repository.Migrations
                     b.Navigation("Employee");
 
                     b.Navigation("VacationType");
+                });
+
+            modelBuilder.Entity("EmployeeLeaveManagement.Domain.VacationType", b =>
+                {
+                    b.HasOne("EmployeeLeaveManagement.Domain.Company", "Company")
+                        .WithMany("VacationTypes")
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("EmployeeLeaveManagement.Domain.WeekendDay", b =>
+                {
+                    b.HasOne("EmployeeLeaveManagement.Domain.Company", "Company")
+                        .WithMany("WeekendDays")
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("EmployeeLeaveManagement.Domain.Company", b =>
+                {
+                    b.Navigation("Employees");
+
+                    b.Navigation("VacationTypes");
+
+                    b.Navigation("WeekendDays");
                 });
 
             modelBuilder.Entity("EmployeeLeaveManagement.Domain.Employee", b =>

@@ -8,6 +8,16 @@ public static class DataSeeder
 {
     public static async Task SeedAsync(AppDbContext context, string seedDataFolderPath)
     {
+        // 0. Ensure a default company exists — every seeded record below
+        // will belong to this company.
+        var defaultCompany = await context.Companies.FirstOrDefaultAsync(c => c.Name == "Demo Company");
+        if (defaultCompany == null)
+        {
+            defaultCompany = new Company { Name = "Demo Company", Slug = "demo-company" };
+            context.Companies.Add(defaultCompany);
+            await context.SaveChangesAsync();
+        }
+
         var skillsPath = Path.Combine(seedDataFolderPath, "skills.json");
         if (File.Exists(skillsPath))
         {
@@ -25,6 +35,10 @@ public static class DataSeeder
             var items = JsonSerializer.Deserialize<List<VacationType>>(jsonData) ?? new();
             var existingNames = await context.VacationTypes.Select(v => v.Name).ToListAsync();
             var newItems = items.Where(i => !existingNames.Contains(i.Name)).ToList();
+            foreach (var item in newItems)
+            {
+                item.CompanyId = defaultCompany.Id;
+            }
             if (newItems.Any()) await context.VacationTypes.AddRangeAsync(newItems);
         }
         await context.SaveChangesAsync();
@@ -47,6 +61,10 @@ public static class DataSeeder
             var items = JsonSerializer.Deserialize<List<WeekendDay>>(jsonData) ?? new();
             var existingNames = await context.WeekendDays.Select(w => w.DayName).ToListAsync();
             var newItems = items.Where(i => !existingNames.Contains(i.DayName)).ToList();
+            foreach (var item in newItems)
+            {
+                item.CompanyId = defaultCompany.Id;
+            }
             if (newItems.Any()) await context.WeekendDays.AddRangeAsync(newItems);
         }
         await context.SaveChangesAsync();
@@ -61,9 +79,14 @@ public static class DataSeeder
 
             if (newItems.Any())
             {
-                var vacationTypes = await context.VacationTypes.ToListAsync();
+                var vacationTypes = await context.VacationTypes
+                    .Where(v => v.CompanyId == defaultCompany.Id)
+                    .ToListAsync();
+
                 foreach (var employee in newItems)
                 {
+                    employee.CompanyId = defaultCompany.Id;
+
                     foreach (var type in vacationTypes)
                     {
                         employee.VacationBalances.Add(new EmployeeVacationBalance

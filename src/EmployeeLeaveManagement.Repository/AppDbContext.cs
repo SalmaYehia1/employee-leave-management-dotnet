@@ -9,6 +9,7 @@ public class AppDbContext : DbContext
     {
     }
 
+    public DbSet<Company> Companies { get; set; } = null!;
     public DbSet<Employee> Employees { get; set; } = null!;
     public DbSet<GenderType> GenderTypes { get; set; } = null!;
     public DbSet<VacationType> VacationTypes { get; set; } = null!;
@@ -25,7 +26,32 @@ public class AppDbContext : DbContext
             .HasIndex(b => new { b.EmployeeId, b.VacationTypeId })
             .IsUnique();
 
-     modelBuilder.Entity<EmployeeVacationBalance>()
-    .Property(b => b.RowVersion)
-    .IsRowVersion();
-}}
+        modelBuilder.Entity<EmployeeVacationBalance>()
+            .Property(b => b.RowVersion)
+            .IsRowVersion();
+
+        modelBuilder.Entity<Employee>()
+            .Property(e => e.RowVersion)
+            .IsRowVersion();
+
+        // A company's Employees, VacationTypes, and WeekendDays are deleted
+        // if the company itself is deleted (cascade)
+        modelBuilder.Entity<Employee>()
+            .HasOne(e => e.Company)
+            .WithMany(c => c.Employees)
+            .HasForeignKey(e => e.CompanyId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<VacationType>()
+            .HasOne(v => v.Company)
+            .WithMany(c => c.VacationTypes)
+            .HasForeignKey(v => v.CompanyId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<WeekendDay>()
+            .HasOne(w => w.Company)
+            .WithMany(c => c.WeekendDays)
+            .HasForeignKey(w => w.CompanyId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}

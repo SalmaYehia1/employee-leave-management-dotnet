@@ -92,7 +92,6 @@ public class EmployeeService : IEmployeeService
 
         var matches = await query.ToListAsync();
 
-        // Rank results so the best matches float to the top, like a real search box
         return matches
             .Select(e => new { Employee = e, Score = ScoreMatch(e, searchLower) })
             .OrderByDescending(x => x.Score)
@@ -105,12 +104,12 @@ public class EmployeeService : IEmployeeService
     {
         var fullName = $"{e.FirstName} {e.MiddleName} {e.LastName}".ToLower().Trim();
 
-        if (fullName == searchLower) return 100;                 // exact full name match
-        if (fullName.StartsWith(searchLower)) return 80;          // name starts with search
-        if (fullName.Contains(searchLower)) return 60;            // search appears as a whole phrase
+        if (fullName == searchLower) return 100;
+        if (fullName.StartsWith(searchLower)) return 80;
+        if (fullName.Contains(searchLower)) return 60;
         if (e.FirstName.ToLower().StartsWith(searchLower)
-            || e.LastName.ToLower().StartsWith(searchLower)) return 50; // one field starts with it
-        return 40;                                                 // matched, but weaker relevance
+            || e.LastName.ToLower().StartsWith(searchLower)) return 50;
+        return 40;
     }
 
     public async Task<List<GenderType>> GetGenderTypesAsync() =>
@@ -118,7 +117,7 @@ public class EmployeeService : IEmployeeService
 
     public async Task<(bool Success, bool ConcurrencyConflict)> UpdateEmployeeWithBalancesAsync(
         int id, string firstName, string middleName, string lastName,
-        string? email, int genderTypeId, DateTime birthdate,
+        string? email, int genderTypeId, DateTime birthdate, string employeeRowVersion,
         List<int> balanceIds, List<int> balances, List<int> useds, List<string> rowVersions)
     {
         var employee = await _context.Employees
@@ -133,6 +132,12 @@ public class EmployeeService : IEmployeeService
         employee.Email = email;
         employee.GenderTypeId = genderTypeId;
         employee.Birthdate = birthdate;
+
+        if (!string.IsNullOrEmpty(employeeRowVersion))
+        {
+            _context.Entry(employee).Property(e => e.RowVersion).OriginalValue =
+                Convert.FromBase64String(employeeRowVersion);
+        }
 
         for (int i = 0; i < balanceIds.Count; i++)
         {
