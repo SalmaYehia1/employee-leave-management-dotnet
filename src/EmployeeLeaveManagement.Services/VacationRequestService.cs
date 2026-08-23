@@ -22,18 +22,18 @@ public class VacationRequestService : IVacationRequestService
     }
 
     public async Task<(bool Success, string? Error)> AddVacationRequestAsync(
-        int employeeId, int vacationTypeId, DateTime start, DateTime end)
+        int employeeId, int vacationTypeId, DateTime start, DateTime end, int companyId)
     {
+        var employee = await _context.Employees.FindAsync(employeeId);
+        if (employee == null || employee.CompanyId != companyId)
+            return (false, "Employee not found.");
+
         var balance = await _context.EmployeeVacationBalances
             .Include(b => b.VacationType)
             .FirstOrDefaultAsync(b => b.EmployeeId == employeeId && b.VacationTypeId == vacationTypeId);
 
         if (balance == null)
             return (false, "This employee has no balance record for that vacation type.");
-
-        var employee = await _context.Employees.FindAsync(employeeId);
-        if (employee == null)
-            return (false, "Employee not found.");
 
         var weekendDayNames = await _context.WeekendDays
             .Where(w => w.CompanyId == employee.CompanyId)

@@ -17,11 +17,15 @@ public class EmployeeService : IEmployeeService
         _hubContext = hubContext;
     }
 
-    public async Task<List<Employee>> GetAllAsync() =>
-        await _context.Employees.Include(e => e.VacationBalances).ToListAsync();
-
-    public async Task<Employee?> GetByIdAsync(int id) =>
+    public async Task<List<Employee>> GetAllAsync(int companyId) =>
         await _context.Employees
+            .Where(e => e.CompanyId == companyId)
+            .Include(e => e.VacationBalances)
+            .ToListAsync();
+
+    public async Task<Employee?> GetByIdAsync(int id, int companyId) =>
+        await _context.Employees
+            .Where(e => e.CompanyId == companyId)
             .Include(e => e.VacationBalances)
                 .ThenInclude(b => b.VacationType)
             .Include(e => e.VacationRequests)
@@ -74,18 +78,20 @@ public class EmployeeService : IEmployeeService
         await _context.SaveChangesAsync();
     }
 
-    public async Task<List<Employee>> SearchEmployeesAsync(string name)
+    public async Task<List<Employee>> SearchEmployeesAsync(string name, int companyId)
     {
+        var baseQuery = _context.Employees
+            .Where(e => e.CompanyId == companyId)
+            .Include(e => e.VacationBalances)
+            .AsQueryable();
+
         if (string.IsNullOrWhiteSpace(name))
-            return await GetAllAsync();
+            return await baseQuery.ToListAsync();
 
         var searchLower = name.Trim().ToLower();
         var terms = searchLower.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
-        var query = _context.Employees
-            .Include(e => e.VacationBalances)
-            .AsQueryable();
-
+        var query = baseQuery;
         foreach (var term in terms)
         {
             query = query.Where(e =>
@@ -120,11 +126,12 @@ public class EmployeeService : IEmployeeService
         await _context.GenderTypes.ToListAsync();
 
     public async Task<(bool Success, bool ConcurrencyConflict)> UpdateEmployeeWithBalancesAsync(
-        int id, string firstName, string middleName, string lastName,
+        int id, int companyId, string firstName, string middleName, string lastName,
         string? email, int genderTypeId, DateTime birthdate, string employeeRowVersion,
         List<int> balanceIds, List<int> balances, List<int> useds, List<string> rowVersions)
     {
         var employee = await _context.Employees
+            .Where(e => e.CompanyId == companyId)
             .Include(e => e.VacationBalances)
             .FirstOrDefaultAsync(e => e.Id == id);
 

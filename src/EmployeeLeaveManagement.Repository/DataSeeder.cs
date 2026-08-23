@@ -1,136 +1,195 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
-using EmployeeLeaveManagement.Domain;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-
-namespace EmployeeLeaveManagement.Repository;
+using EmployeeLeaveManagement.Domain;
+using EmployeeLeaveManagement.Repository;
 
 public static class DataSeeder
 {
-    public static async Task SeedAsync(AppDbContext context, string seedDataFolderPath)
+    public static async Task SeedAsync(
+        AppDbContext context, 
+        string seedFolder, 
+        UserManager<ApplicationUser> userManager)
     {
-        // 0. Seed companies, each with its own nested VacationTypes and
-        // WeekendDays. EF wires up CompanyId automatically from the graph
-        // because Company.VacationTypes / Company.WeekendDays are real
-        // navigation properties on the entity.
-        var companiesPath = Path.Combine(seedDataFolderPath, "companies.json");
-        if (File.Exists(companiesPath))
+        await context.Database.EnsureCreatedAsync();
+
+        if (!Directory.Exists(seedFolder))
         {
-            var jsonData = await File.ReadAllTextAsync(companiesPath);
-            var items = JsonSerializer.Deserialize<List<Company>>(jsonData) ?? new();
-            var existingSlugs = await context.Companies.Select(c => c.Slug).ToListAsync();
-            var newItems = items.Where(i => !existingSlugs.Contains(i.Slug)).ToList();
-            if (newItems.Any()) await context.Companies.AddRangeAsync(newItems);
+            seedFolder = Path.Combine(Directory.GetCurrentDirectory(), "SeedData");
+        }
+
+        // 1. Seed Custom Roles
+        if (!await context.Roles.AnyAsync())
+        {
+            context.Roles.AddRange(
+                new Role { Name = "Admin" },
+                new Role { Name = "Employee" }
+            );
             await context.SaveChangesAsync();
         }
 
-        var companies = await context.Companies.OrderBy(c => c.Id).ToListAsync();
-        if (!companies.Any())
-        {
-            throw new InvalidOperationException(
-                "No companies found. Add at least one entry to companies.json.");
-        }
+        var adminRole = await context.Roles.FirstOrDefaultAsync(r => r.Name == "Admin");
+        var employeeRole = await context.Roles.FirstOrDefaultAsync(r => r.Name == "Employee");
 
-        var skillsPath = Path.Combine(seedDataFolderPath, "skills.json");
-        if (File.Exists(skillsPath))
+        // 2. Seed GenderTypes
+        if (!await context.GenderTypes.AnyAsync())
         {
-            var jsonData = await File.ReadAllTextAsync(skillsPath);
-            var items = JsonSerializer.Deserialize<List<Skill>>(jsonData) ?? new();
-            var existingNames = await context.Skills.Select(s => s.Name).ToListAsync();
-            var newItems = items.Where(i => !existingNames.Contains(i.Name)).ToList();
-            if (newItems.Any()) await context.Skills.AddRangeAsync(newItems);
-        }
-
-        var genderTypesPath = Path.Combine(seedDataFolderPath, "genderTypes.json");
-        if (File.Exists(genderTypesPath))
-        {
-            var jsonData = await File.ReadAllTextAsync(genderTypesPath);
-            var items = JsonSerializer.Deserialize<List<GenderType>>(jsonData) ?? new();
-            var existingNames = await context.GenderTypes.Select(g => g.Name).ToListAsync();
-            var newItems = items.Where(i => !existingNames.Contains(i.Name)).ToList();
-            if (newItems.Any()) await context.GenderTypes.AddRangeAsync(newItems);
-        }
-        await context.SaveChangesAsync();
-
-        // Employees: distribute round-robin across every seeded company, so
-        // each employee belongs to exactly one company, and pulls vacation
-        // balances only from that same company's vacation types.
-        var employeesPath = Path.Combine(seedDataFolderPath, "employees.json");
-        if (File.Exists(employeesPath))
-        {
-            var jsonData = await File.ReadAllTextAsync(employeesPath);
-            var items = JsonSerializer.Deserialize<List<Employee>>(jsonData) ?? new();
-            var existingEmails = await context.Employees.Select(e => e.Email).ToListAsync();
-            var newItems = items.Where(i => !existingEmails.Contains(i.Email)).ToList();
-
-            if (newItems.Any())
+            var path = Path.Combine(seedFolder, "genderTypes.json");
+            if (File.Exists(path))
             {
-                // Cache each company's vacation types so we don't re-query per employee.
-                var vacationTypesByCompany = companies.ToDictionary(
-                    c => c.Id,
-                    c => context.VacationTypes.Where(v => v.CompanyId == c.Id).ToList());
-
-                for (int i = 0; i < newItems.Count; i++)
+                var json = await File.ReadAllTextAsync(path);
+                var items = JsonSerializer.Deserialize<List<GenderType>>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                if (items != null)
                 {
-                    var employee = newItems[i];
-                    var company = companies[i % companies.Count]; // round-robin assignment
-                    employee.CompanyId = company.Id;
-
-                    foreach (var type in vacationTypesByCompany[company.Id])
-                    {
-                        employee.VacationBalances.Add(new EmployeeVacationBalance
-                        {
-                            VacationTypeId = type.Id,
-                            Balance = type.DefaultAllowance,
-                            Used = 0
-                        });
-                    }
-                }
-                await context.Employees.AddRangeAsync(newItems);
-            }
-        }
-        await context.SaveChangesAsync();
-
-        // Sample vacation requests: for each company, book a couple of
-        // requests against its own "Casual" type if one exists.
-        if (!await context.VacationRequests.AnyAsync())
-        {
-            foreach (var company in companies)
-            {
-                var casualType = await context.VacationTypes
-                    .FirstOrDefaultAsync(v => v.CompanyId == company.Id && v.Name == "Casual");
-                if (casualType == null) continue;
-
-                var companyEmployees = await context.Employees
-                    .Where(e => e.CompanyId == company.Id)
-                    .Take(3)
-                    .ToListAsync();
-
-                foreach (var emp in companyEmployees)
-                {
-                    var balance = await context.EmployeeVacationBalances
-                        .FirstOrDefaultAsync(b => b.EmployeeId == emp.Id && b.VacationTypeId == casualType.Id);
-                    if (balance != null && balance.Balance >= 2)
-                    {
-                        var start = DateTime.Today.AddDays(-10);
-                        var end = start.AddDays(1);
-                        context.VacationRequests.Add(new VacationRequest
-                        {
-                            EmployeeId = emp.Id,
-                            VacationTypeId = casualType.Id,
-                            StartDate = start,
-                            EndDate = end,
-                            DaysRequested = 2
-                        });
-                        balance.Used += 2;
-                        balance.Balance -= 2;
-                    }
+                    context.GenderTypes.AddRange(items);
+                    await context.SaveChangesAsync();
                 }
             }
         }
 
-        if (context.ChangeTracker.HasChanges())
+        // 3. Seed Companies
+        if (!await context.Companies.AnyAsync())
         {
-            await context.SaveChangesAsync();
+            var path = Path.Combine(seedFolder, "companies.json");
+            if (File.Exists(path))
+            {
+                var json = await File.ReadAllTextAsync(path);
+                var items = JsonSerializer.Deserialize<List<Company>>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                if (items != null)
+                {
+                    context.Companies.AddRange(items);
+                    await context.SaveChangesAsync();
+                }
+            }
+        }
+
+        // 4. Seed Default Vacation Types if none exist
+        if (!await context.VacationTypes.AnyAsync())
+        {
+            var firstCompanyId = await context.Companies.Select(c => c.Id).FirstOrDefaultAsync();
+            if (firstCompanyId != 0)
+            {
+                context.VacationTypes.AddRange(
+                    new VacationType { Name = "Annual", DefaultAllowance = 21, CompanyId = firstCompanyId },
+                    new VacationType { Name = "Casual", DefaultAllowance = 7, CompanyId = firstCompanyId },
+                    new VacationType { Name = "Sick", DefaultAllowance = 14, CompanyId = firstCompanyId }
+                );
+                await context.SaveChangesAsync();
+            }
+        }
+
+        // 5. Seed Employees, ApplicationUsers, and Initial Balances
+        if (!await context.Employees.AnyAsync())
+        {
+            var path = Path.Combine(seedFolder, "employees.json");
+            if (File.Exists(path))
+            {
+                var json = await File.ReadAllTextAsync(path);
+                var rawEmployees = JsonSerializer.Deserialize<List<JsonEmployeeDto>>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+                if (rawEmployees != null)
+                {
+                    var companies = await context.Companies.ToListAsync();
+                    var vacationTypes = await context.VacationTypes.ToListAsync();
+
+                    if (companies.Any() && employeeRole != null)
+                    {
+                        foreach (var (empData, index) in rawEmployees.Select((val, i) => (val, i)))
+                        {
+                            var assignedCompany = companies[index % companies.Count];
+
+                            var employee = new Employee
+                            {
+                                FirstName = empData.FirstName,
+                                MiddleName = empData.MiddleName,
+                                LastName = empData.LastName,
+                                Email = empData.Email,
+                                GenderTypeId = empData.GenderTypeId,
+                                Birthdate = DateTime.Parse(empData.Birthdate),
+                                CompanyId = assignedCompany.Id
+                            };
+
+                            context.Employees.Add(employee);
+                            await context.SaveChangesAsync();
+
+                            // Initialize vacation balances for this employee based on company vacation types
+                            var companyVacationTypes = vacationTypes.Where(vt => vt.CompanyId == assignedCompany.Id).ToList();
+                            foreach (var vt in companyVacationTypes)
+                            {
+                                context.EmployeeVacationBalances.Add(new EmployeeVacationBalance
+                                {
+                                    EmployeeId = employee.Id,
+                                    VacationTypeId = vt.Id,
+                                    Balance = vt.DefaultAllowance,
+                                    Used = 0
+                                });
+                            }
+                            await context.SaveChangesAsync();
+
+                            var user = new ApplicationUser
+                            {
+                                UserName = employee.Email,
+                                Email = employee.Email,
+                                EmailConfirmed = true,
+                                CompanyId = assignedCompany.Id,
+                                EmployeeId = employee.Id
+                            };
+
+                            var result = await userManager.CreateAsync(user, "Password123!");
+                            if (result.Succeeded)
+                            {
+                                context.UserRoles.Add(new UserRole
+                                {
+                                    UserId = user.Id,
+                                    RoleId = employeeRole.Id
+                                });
+                                await context.SaveChangesAsync();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 6. Seed Admin Account
+            var adminCompanyId = await context.Companies.Select(c => c.Id).FirstOrDefaultAsync();
+            var existingAdmin = await userManager.FindByEmailAsync("admin@company.com");
+            if (adminCompanyId != 0 && existingAdmin == null && adminRole != null)
+            {
+                var adminUser = new ApplicationUser
+                {
+                    UserName = "admin@company.com",
+                    Email = "admin@company.com",
+                    EmailConfirmed = true,
+                    CompanyId = adminCompanyId,
+                    EmployeeId = null
+                };
+
+                var createAdminResult = await userManager.CreateAsync(adminUser, "Admin123!");
+                if (createAdminResult.Succeeded)
+                {
+                    context.UserRoles.Add(new UserRole
+                    {
+                        UserId = adminUser.Id,
+                        RoleId = adminRole.Id
+                    });
+                    await context.SaveChangesAsync();
+                }
+            }
         }
     }
+}
+
+public class JsonEmployeeDto
+{
+    public string FirstName { get; set; } = string.Empty;
+    public string MiddleName { get; set; } = string.Empty;
+    public string LastName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public int GenderTypeId { get; set; }
+    public string Birthdate { get; set; } = string.Empty;
 }

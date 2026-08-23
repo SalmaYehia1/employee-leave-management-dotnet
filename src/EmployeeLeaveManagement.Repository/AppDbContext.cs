@@ -4,7 +4,7 @@ using EmployeeLeaveManagement.Domain;
 
 namespace EmployeeLeaveManagement.Repository;
 
-public class AppDbContext : IdentityDbContext<ApplicationUser>
+public class AppDbContext : IdentityUserContext<ApplicationUser>
 {
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
     {
@@ -18,6 +18,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<VacationRequest> VacationRequests { get; set; } = null!;
     public DbSet<Skill> Skills { get; set; } = null!;
     public DbSet<WeekendDay> WeekendDays { get; set; } = null!;
+    public DbSet<Role> Roles { get; set; } = null!;
+    public DbSet<UserRole> UserRoles { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -28,6 +30,31 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             .WithMany()
             .HasForeignKey(u => u.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ApplicationUser>()
+            .HasOne(u => u.Employee)
+            .WithMany()
+            .HasForeignKey(u => u.EmployeeId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<UserRole>()
+            .HasKey(ur => new { ur.UserId, ur.RoleId });
+
+        modelBuilder.Entity<UserRole>()
+            .HasOne(ur => ur.User)
+            .WithMany(u => u.UserRoles)
+            .HasForeignKey(ur => ur.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<UserRole>()
+            .HasOne(ur => ur.Role)
+            .WithMany(r => r.UserRoles)
+            .HasForeignKey(ur => ur.RoleId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<Role>()
+            .HasIndex(r => r.Name)
+            .IsUnique();
 
         modelBuilder.Entity<EmployeeVacationBalance>()
             .HasIndex(b => new { b.EmployeeId, b.VacationTypeId })
@@ -41,8 +68,6 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             .Property(e => e.RowVersion)
             .IsRowVersion();
 
-        // A company's Employees, VacationTypes, and WeekendDays are deleted
-        // if the company itself is deleted (cascade)
         modelBuilder.Entity<Employee>()
             .HasOne(e => e.Company)
             .WithMany(c => c.Employees)
