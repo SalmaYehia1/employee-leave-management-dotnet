@@ -115,6 +115,10 @@ namespace EmployeeLeaveManagement.Repository.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CompanyId");
@@ -176,6 +180,9 @@ namespace EmployeeLeaveManagement.Repository.Migrations
 
                     b.Property<string>("MiddleName")
                         .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ProfileSummary")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<byte[]>("RowVersion")

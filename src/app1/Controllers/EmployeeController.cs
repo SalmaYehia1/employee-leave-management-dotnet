@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
@@ -5,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using EmployeeLeaveManagement.Repository;
 using System.Security.Claims;
 using EmployeeLeaveManagement.Services.Hubs;
+using EmployeeLeaveManagement.Services;
 
 namespace EmployeeLeaveManagement.Api.Controllers;
 
@@ -22,27 +27,67 @@ public class EmployeeController : ControllerBase
         _hubContext = hubContext;
     }
 
- [HttpGet("me")]
-public async Task<IActionResult> GetMyProfile()
-{
-    var employeeIdClaim = User.FindFirst("EmployeeId")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-    if (string.IsNullOrEmpty(employeeIdClaim) || !int.TryParse(employeeIdClaim, out int employeeId))
-        return Unauthorized();
+    [HttpGet("semantic-search")]
+    public async Task<IActionResult> SemanticSearch([FromQuery] string query, [FromServices] ISemanticSearchService searchService)
+    {
+        var companyIdClaim = User.FindFirst("CompanyId")?.Value;
+        if (string.IsNullOrEmpty(companyIdClaim) || !int.TryParse(companyIdClaim, out int companyId))
+            return Unauthorized();
 
-    var employee = await _context.Employees
-        .Include(e => e.Branch)
-        .Include(e => e.Company)
-        .Include(e => e.VacationBalances) // 👈 Removed the .Where() filter so ALL years load!
-            .ThenInclude(vb => vb.VacationType)
-        .Include(e => e.VacationRequests)
-            .ThenInclude(vr => vr.VacationType)
-        .FirstOrDefaultAsync(e => e.Id == employeeId);
+        if (string.IsNullOrWhiteSpace(query))
+            return BadRequest("Search query is required.");
 
-    if (employee == null)
-        return NotFound("Employee profile not found.");
+        // 1. Get ordered matching IDs from your AI Semantic Search service
+        var matchingIds = await searchService.SearchEmployeesAsync(query, companyId);
 
-    return Ok(employee);
-}
+        if (matchingIds == null || !matchingIds.Any())
+            return Ok(new List<object>());
+
+        // 2. Fetch employees from the DB, including Branch data for better context
+        var employees = await _context.Employees
+            .Include(e => e.Branch)
+            .Where(e => matchingIds.Contains(e.Id) && e.CompanyId == companyId)
+            .ToListAsync();
+
+        // 3. Preserve AI relevance ordering and shape the data dynamically
+        var orderedEmployees = matchingIds
+            .Select(id => employees.FirstOrDefault(e => e.Id == id))
+            .Where(e => e != null)
+            .Select(e => new 
+            {
+                e.Id,
+                FullName = e.FullName, 
+                e.Email,
+                BranchName = e.Branch?.Name ?? "No Branch Assigned",
+                e.ProfileSummary,
+                SearchContext = $"Matches query '{query}' in profile summary." 
+            })
+            .ToList();
+
+        return Ok(orderedEmployees);
+    }
+
+    [HttpGet("me")]
+    public async Task<IActionResult> GetMyProfile()
+    {
+        var employeeIdClaim = User.FindFirst("EmployeeId")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrEmpty(employeeIdClaim) || !int.TryParse(employeeIdClaim, out int employeeId))
+            return Unauthorized();
+
+        var employee = await _context.Employees
+            .Include(e => e.Branch)
+            .Include(e => e.Company)
+            .Include(e => e.VacationBalances) 
+                .ThenInclude(vb => vb.VacationType)
+            .Include(e => e.VacationRequests)
+                .ThenInclude(vr => vr.VacationType)
+            .FirstOrDefaultAsync(e => e.Id == employeeId);
+
+        if (employee == null)
+            return NotFound("Employee profile not found.");
+
+        return Ok(employee);
+    }
 
     [HttpGet]
     public async Task<IActionResult> GetEmployees([FromQuery] string? searchTerm, [FromQuery] int? branchId)
@@ -103,10 +148,12 @@ public async Task<IActionResult> GetMyProfile()
         if (employee == null)
             return NotFound("Employee not found.");
 
+        // Only updating basic fields, ignoring Qdrant/Embeddings entirely here
         employee.FirstName = dto.FirstName;
         employee.MiddleName = dto.MiddleName ?? string.Empty;
         employee.LastName = dto.LastName;
         employee.Email = dto.Email;
+        employee.ProfileSummary = dto.ProfileSummary ?? employee.ProfileSummary;
         employee.Birthdate = DateTime.Parse(dto.Birthdate);
         
         if (dto.BranchId > 0)
@@ -135,4 +182,5 @@ public class UpdateEmployeeDto
     public string Email { get; set; } = string.Empty;
     public string Birthdate { get; set; } = string.Empty;
     public int BranchId { get; set; }
+    public string? ProfileSummary { get; set; }
 }

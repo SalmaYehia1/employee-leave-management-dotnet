@@ -11,7 +11,8 @@ export default function AdminDashboard({ onLogout }) {
   const [selectedBranchFilter, setSelectedBranchFilter] = useState('');
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   
-  const [editForm, setEditForm] = useState({ firstName: '', middleName: '', lastName: '', email: '', birthdate: '', branchId: '' });
+  // Added profileSummary to the edit form state
+  const [editForm, setEditForm] = useState({ firstName: '', middleName: '', lastName: '', email: '', birthdate: '', branchId: '', profileSummary: '' });
   const [vacationForm, setVacationForm] = useState({ vacationTypeId: '', startDate: '', endDate: '' });
   const [vacationTypes, setVacationTypes] = useState([]);
   const [employeeBalances, setEmployeeBalances] = useState([]);
@@ -35,8 +36,6 @@ export default function AdminDashboard({ onLogout }) {
   }, []);
 
   useEffect(() => {
-    fetchEmployees(searchQuery, selectedBranchFilter);
-
     const connection = new signalR.HubConnectionBuilder()
       .withUrl(API.defaults.baseURL ? API.defaults.baseURL.replace('/api', '/vacationHub') : 'http://localhost:5000/vacationHub', {
         accessTokenFactory: () => localStorage.getItem('token')
@@ -61,29 +60,42 @@ export default function AdminDashboard({ onLogout }) {
     });
 
     return () => connection.stop();
+  }, []);
+
+  useEffect(() => {
+    fetchEmployees(searchQuery, selectedBranchFilter);
   }, [selectedEmployee, searchQuery, selectedBranchFilter]);
 
-  const fetchEmployees = (query, branchId) => {
-    let url = '/employee?';
-    const params = [];
-    if (query) params.push(`searchTerm=${encodeURIComponent(query)}`);
-    if (branchId) params.push(`branchId=${branchId}`);
-    
-    API.get(url + params.join('&'))
-      .then(res => setEmployees(res.data))
-      .catch(err => console.error("Error fetching employees:", err));
+  const fetchEmployees = async (query, branchId) => {
+    try {
+      if (query && query.trim().length >= 3) {
+        const res = await API.get(`/employee/semantic-search?query=${encodeURIComponent(query)}`);
+        let results = res.data;
+        if (branchId) {
+          const branchName = branches.find(b => b.id === Number(branchId))?.name;
+          results = results.filter(emp => emp.branchName === branchName);
+        }
+        setEmployees(results);
+      } else {
+        let url = '/employee?';
+        const params = [];
+        if (query) params.push(`searchTerm=${encodeURIComponent(query)}`);
+        if (branchId) params.push(`branchId=${branchId}`);
+        
+        const res = await API.get(url + params.join('&'));
+        setEmployees(res.data);
+      }
+    } catch (err) {
+      console.error("Error fetching/searching employees:", err);
+    }
   };
 
   const handleSearchChange = (e) => {
-    const val = e.target.value;
-    setSearchQuery(val);
-    fetchEmployees(val, selectedBranchFilter);
+    setSearchQuery(e.target.value);
   };
 
   const handleBranchFilterChange = (e) => {
-    const val = e.target.value;
-    setSelectedBranchFilter(val);
-    fetchEmployees(searchQuery, val);
+    setSelectedBranchFilter(e.target.value);
   };
 
   const fetchSettings = () => {
@@ -152,6 +164,7 @@ export default function AdminDashboard({ onLogout }) {
       email: emp.email || '',
       birthdate: emp.birthdate ? emp.birthdate.split('T')[0] : '',
       branchId: emp.branchId || (branches.length > 0 ? branches[0].id : ''),
+      profileSummary: emp.profileSummary || emp.ProfileSummary || '',
       genderTypeId: emp.genderTypeId || 1,
       rowVersion: emp.rowVersion || ''
     });
@@ -159,9 +172,22 @@ export default function AdminDashboard({ onLogout }) {
 
     try {
       const res = await API.get(`/employee/${emp.id}`);
-      if (res.data) {
-        setEmployeeBalances(res.data.vacationBalances || res.data.VacationBalances || []);
-        setEmployeeRequests(res.data.vacationRequests || res.data.VacationRequests || []);
+      const full = res.data;
+      if (full) {
+        setEmployeeBalances(full.vacationBalances || full.VacationBalances || []);
+        setEmployeeRequests(full.vacationRequests || full.VacationRequests || []);
+        setEditForm({
+          id: full.id ?? full.Id ?? emp.id,
+          firstName: full.firstName ?? full.FirstName ?? '',
+          middleName: full.middleName ?? full.MiddleName ?? '',
+          lastName: full.lastName ?? full.LastName ?? '',
+          email: full.email ?? full.Email ?? '',
+          birthdate: (full.birthdate ?? full.Birthdate) ? (full.birthdate ?? full.Birthdate).split('T')[0] : '',
+          branchId: full.branchId ?? full.BranchId ?? (branches.length > 0 ? branches[0].id : ''),
+          profileSummary: full.profileSummary ?? full.ProfileSummary ?? '',
+          genderTypeId: full.genderTypeId ?? full.GenderTypeId ?? 1,
+          rowVersion: full.rowVersion ?? full.RowVersion ?? ''
+        });
       }
     } catch {
       setEmployeeBalances([]);
@@ -180,7 +206,7 @@ export default function AdminDashboard({ onLogout }) {
       setEmployeeMessage('✅ Employee updated successfully!');
       
       setEmployees(prevEmployees => 
-        prevEmployees.map(emp => emp.id === editForm.id ? { ...emp, firstName: editForm.firstName, lastName: editForm.lastName, email: editForm.email, branchId: parseInt(editForm.branchId) } : emp)
+        prevEmployees.map(emp => emp.id === editForm.id ? { ...emp, firstName: editForm.firstName, lastName: editForm.lastName, email: editForm.email, branchId: parseInt(editForm.branchId), profileSummary: editForm.profileSummary } : emp)
       );
 
       fetchEmployees(searchQuery, selectedBranchFilter);
@@ -242,7 +268,7 @@ export default function AdminDashboard({ onLogout }) {
           <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
             <input 
               type="text" 
-              placeholder="🔍 Search employees by name or email..." 
+              placeholder="🔍 Search name, email, or AI query (e.g., frontend developer)..." 
               value={searchQuery}
               onChange={handleSearchChange}
               style={{ flex: 1, minWidth: '260px', padding: '12px 18px', borderRadius: '10px', border: '1px solid #e2e8f0', fontSize: '0.95rem', outline: 'none', background: '#f8fafc', color: '#1e293b' }}
@@ -261,20 +287,33 @@ export default function AdminDashboard({ onLogout }) {
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ background: '#f8fafc', textAlign: 'left', borderBottom: '2px solid #e2e8f0' }}>
-                  <th style={{ padding: '14px 16px', color: '#475569', fontWeight: '600' }}>Name</th>
-                  <th style={{ padding: '14px 16px', color: '#475569', fontWeight: '600' }}>Email</th>
-                  <th style={{ padding: '14px 16px', color: '#475569', fontWeight: '600' }}>Branch</th>
-                  <th style={{ padding: '14px 16px', textAlign: 'right', color: '#475569', fontWeight: '600' }}>Actions</th>
+                  <th style={{ padding: '14px 16px', color: '#475569', fontWeight: '600', width: '25%' }}>Name</th>
+                  <th style={{ padding: '14px 16px', color: '#475569', fontWeight: '600', width: '25%' }}>Email & Branch</th>
+                  <th style={{ padding: '14px 16px', color: '#475569', fontWeight: '600', width: '35%' }}>Professional Summary</th>
+                  <th style={{ padding: '14px 16px', textAlign: 'right', color: '#475569', fontWeight: '600', width: '15%' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {employees.map(emp => {
-                  const empBranch = branches.find(b => b.id === emp.branchId)?.name || 'HQ / General';
+                  // Handle both standard SQL format and DTO format from Semantic Search
+                  const empName = emp.fullName || `${emp.firstName} ${emp.lastName}`;
+                  const empBranch = emp.branchName || branches.find(b => b.id === emp.branchId)?.name || 'HQ / General';
+                  const empSummary = emp.profileSummary || emp.ProfileSummary || 'No summary provided.';
+                  const isSemanticMatch = !!emp.searchContext;
+
                   return (
                     <tr key={emp.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '16px', fontWeight: '600', color: '#1e293b' }}>{emp.firstName} {emp.lastName}</td>
-                      <td style={{ padding: '16px', color: '#64748b' }}>{emp.email}</td>
-                      <td style={{ padding: '16px', color: '#2563eb', fontWeight: '500' }}>{empBranch}</td>
+                      <td style={{ padding: '16px', fontWeight: '600', color: '#1e293b' }}>
+                        {empName}
+                        {isSemanticMatch && <span style={{ display: 'block', fontSize: '0.75rem', color: '#10b981', marginTop: '4px' }}>✨ Semantic Match</span>}
+                      </td>
+                      <td style={{ padding: '16px' }}>
+                        <div style={{ color: '#64748b', fontSize: '0.9rem' }}>{emp.email}</div>
+                        <div style={{ color: '#2563eb', fontWeight: '500', fontSize: '0.85rem', marginTop: '4px' }}>{empBranch}</div>
+                      </td>
+                      <td style={{ padding: '16px', color: '#475569', fontSize: '0.9rem', lineHeight: '1.4' }}>
+                        {empSummary}
+                      </td>
                       <td style={{ padding: '16px', textAlign: 'right' }}>
                         <button onClick={() => handleSelectEmployee(emp)} style={{ padding: '8px 16px', background: '#2563eb', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>Manage Profile</button>
                       </td>
@@ -292,11 +331,86 @@ export default function AdminDashboard({ onLogout }) {
         <div style={{ background: '#ffffff', padding: '2.5rem', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
           <button onClick={() => setSelectedEmployee(null)} style={{ marginBottom: '1.5rem', padding: '8px 16px', background: '#f1f5f9', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600', color: '#475569' }}>&larr; Back to Directory</button>
           
-          <h2 style={{ margin: '0 0 1.5rem 0', color: '#1e293b', fontSize: '1.5rem' }}>Managing: {editForm.firstName} {editForm.lastName}</h2>
+          <h2 style={{ margin: '0 0 1.5rem 0', color: '#1e293b', fontSize: '1.5rem' }}>Managing: {editForm.firstName || selectedEmployee.fullName} {editForm.lastName}</h2>
           
           {employeeMessage && <div style={{ padding: '12px 16px', background: employeeMessage.includes('✅') ? '#dcfce7' : '#fee2e2', color: employeeMessage.includes('✅') ? '#166534' : '#991b1b', borderRadius: '8px', marginBottom: '1.5rem', fontWeight: '600' }}>{employeeMessage}</div>}
 
-          {/* Vacation Balances Cards (Showing All Years with Year Badges) */}
+          {/* Edit Profile & Request Vacation Cards */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem', marginBottom: '2rem' }}>
+            <div style={{ background: '#f8fafc', padding: '1.75rem', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+              <h3 style={{ marginTop: 0, color: '#1e293b', fontSize: '1.1rem' }}>✏️ Edit Profile Details</h3>
+              <form onSubmit={handleUpdateEmployee}>
+                <div style={{ display: 'flex', gap: '1rem', marginBottom: '1rem' }}>
+                  <div style={{ flex: 1 }}>
+                    <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>First Name</label>
+                    <input type="text" value={editForm.firstName} onChange={(e) => setEditForm({...editForm, firstName: e.target.value})} style={inputStyle} required />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>Last Name</label>
+                    <input type="text" value={editForm.lastName} onChange={(e) => setEditForm({...editForm, lastName: e.target.value})} style={inputStyle} required />
+                  </div>
+                </div>
+                <div style={{ marginBottom: '1rem' }}>
+                  <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>Email</label>
+                  <input type="email" value={editForm.email} onChange={(e) => setEditForm({...editForm, email: e.target.value})} style={inputStyle} required />
+                </div>
+                <div style={{ marginBottom: '1rem' }}>
+                  <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>Branch Assignment</label>
+                  <select value={editForm.branchId} onChange={(e) => setEditForm({...editForm, branchId: e.target.value})} style={inputStyle} required>
+                    {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>
+                </div>
+               {/* Professional Summary (Read-Only) */}
+                <div style={{ marginBottom: '1.25rem' }}>
+                  <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>Professional Summary (Read-Only)</label>
+                  <textarea 
+                    value={editForm.profileSummary} 
+                    readOnly
+                    style={{ ...inputStyle, minHeight: '80px', resize: 'vertical', background: '#f1f5f9', color: '#64748b', cursor: 'not-allowed' }} 
+                  />
+                </div>
+                <button type="submit" style={{ padding: '10px 18px', background: '#16a34a', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>Save Changes</button>
+              </form>
+            </div>
+
+            <div style={{ background: '#f8fafc', padding: '1.75rem', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+              <h3 style={{ marginTop: 0, color: '#1e293b', fontSize: '1.1rem' }}>🏖️ Request Vacation</h3>
+              <form onSubmit={handleRequestVacation}>
+                <div style={{ marginBottom: '1rem' }}>
+                  <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>Vacation Type</label>
+                  <select value={vacationForm.vacationTypeId} onChange={(e) => setVacationForm({...vacationForm, vacationTypeId: e.target.value})} style={inputStyle} required>
+                    <option value="">Select Type</option>
+                    {vacationTypes.map(vt => <option key={vt.id} value={vt.id}>{vt.name}</option>)}
+                  </select>
+                </div>
+                <div style={{ marginBottom: '1rem' }}>
+                  <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>Start Date</label>
+                  <input 
+                    type="date" 
+                    min={todayStr} 
+                    value={vacationForm.startDate} 
+                    onChange={(e) => setVacationForm({...vacationForm, startDate: e.target.value})} 
+                    style={inputStyle} 
+                    required 
+                  />
+                </div>
+                <div style={{ marginBottom: '1.25rem' }}>
+                  <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>End Date</label>
+                  <input 
+                    type="date" 
+                    min={vacationForm.startDate || todayStr} 
+                    value={vacationForm.endDate} 
+                    onChange={(e) => setVacationForm({...vacationForm, endDate: e.target.value})} 
+                    style={inputStyle} 
+                    required 
+                  />
+                </div>
+                <button type="submit" style={{ padding: '10px 18px', background: '#2563eb', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>Submit Request</button>
+              </form>
+            </div>
+          </div>
+
+          {/* Vacation Balances Cards */}
           <div style={{ background: '#f8fafc', padding: '1.5rem', borderRadius: '12px', marginBottom: '2rem', border: '1px solid #e2e8f0' }}>
             <h3 style={{ marginTop: 0, color: '#1e293b', fontSize: '1.1rem', marginBottom: '1rem' }}>📊 Vacation Balances (All Years)</h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '1rem' }}>
@@ -353,7 +467,6 @@ export default function AdminDashboard({ onLogout }) {
                     </tr>
                   ) : (
                     employeeRequests.map((req, idx) => {
-                      const reqTypeName = req.vacationType?.name || req.VacationTypeName || vacationTypes.find(vt => vt.id === req.vacationTypeId)?.name || 'Standard';
                       const startDate = req.startDate ? new Date(req.startDate) : null;
                       const endDate = req.endDate ? new Date(req.endDate) : null;
                       const requestedAt = req.createdAt || req.CreatedAt || req.requestedAt || new Date();
@@ -376,7 +489,7 @@ export default function AdminDashboard({ onLogout }) {
 
                       return (
                         <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9', fontSize: '0.9rem' }}>
-                          <td style={{ padding: '12px', fontWeight: '600', color: '#2563eb' }}>{reqTypeName}</td>
+                          <td style={{ padding: '12px', fontWeight: '600', color: '#2563eb' }}>{req.vacationType?.name || 'Standard'}</td>
                           <td style={{ padding: '12px', color: '#334155' }}>{startDate ? startDate.toLocaleDateString() : ''}</td>
                           <td style={{ padding: '12px', color: '#334155' }}>{endDate ? endDate.toLocaleDateString() : ''}</td>
                           <td style={{ padding: '12px', fontWeight: '700', color: '#16a34a' }}>{workingDays} days</td>
@@ -389,69 +502,6 @@ export default function AdminDashboard({ onLogout }) {
                   )}
                 </tbody>
               </table>
-            </div>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem' }}>
-            <div style={{ background: '#f8fafc', padding: '1.75rem', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-              <h3 style={{ marginTop: 0, color: '#1e293b', fontSize: '1.1rem' }}>✏️ Edit Profile Details</h3>
-              <form onSubmit={handleUpdateEmployee}>
-                <div style={{ marginBottom: '1rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>First Name</label>
-                  <input type="text" value={editForm.firstName} onChange={(e) => setEditForm({...editForm, firstName: e.target.value})} style={inputStyle} required />
-                </div>
-                <div style={{ marginBottom: '1rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>Last Name</label>
-                  <input type="text" value={editForm.lastName} onChange={(e) => setEditForm({...editForm, lastName: e.target.value})} style={inputStyle} required />
-                </div>
-                <div style={{ marginBottom: '1rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>Email</label>
-                  <input type="email" value={editForm.email} onChange={(e) => setEditForm({...editForm, email: e.target.value})} style={inputStyle} required />
-                </div>
-                <div style={{ marginBottom: '1.25rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>Branch Assignment</label>
-                  <select value={editForm.branchId} onChange={(e) => setEditForm({...editForm, branchId: e.target.value})} style={inputStyle} required>
-                    {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-                  </select>
-                </div>
-                <button type="submit" style={{ padding: '10px 18px', background: '#16a34a', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>Save Changes</button>
-              </form>
-            </div>
-
-            <div style={{ background: '#f8fafc', padding: '1.75rem', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-              <h3 style={{ marginTop: 0, color: '#1e293b', fontSize: '1.1rem' }}>🏖️ Request Vacation</h3>
-              <form onSubmit={handleRequestVacation}>
-                <div style={{ marginBottom: '1rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>Vacation Type</label>
-                  <select value={vacationForm.vacationTypeId} onChange={(e) => setVacationForm({...vacationForm, vacationTypeId: e.target.value})} style={inputStyle} required>
-                    <option value="">Select Type</option>
-                    {vacationTypes.map(vt => <option key={vt.id} value={vt.id}>{vt.name}</option>)}
-                  </select>
-                </div>
-                <div style={{ marginBottom: '1rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>Start Date</label>
-                  <input 
-                    type="date" 
-                    min={todayStr} 
-                    value={vacationForm.startDate} 
-                    onChange={(e) => setVacationForm({...vacationForm, startDate: e.target.value})} 
-                    style={inputStyle} 
-                    required 
-                  />
-                </div>
-                <div style={{ marginBottom: '1.25rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '6px' }}>End Date</label>
-                  <input 
-                    type="date" 
-                    min={vacationForm.startDate || todayStr} 
-                    value={vacationForm.endDate} 
-                    onChange={(e) => setVacationForm({...vacationForm, endDate: e.target.value})} 
-                    style={inputStyle} 
-                    required 
-                  />
-                </div>
-                <button type="submit" style={{ padding: '10px 18px', background: '#2563eb', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>Submit Request</button>
-              </form>
             </div>
           </div>
         </div>

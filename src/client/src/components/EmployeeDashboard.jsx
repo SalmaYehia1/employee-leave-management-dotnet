@@ -61,6 +61,7 @@ export default function EmployeeDashboard({ onLogout }) {
   const branchName = employeeData?.branch?.name || employeeData?.BranchName || 'Assigned Branch';
   const branchLocation = employeeData?.branch?.location || employeeData?.BranchLocation || 'HQ';
   const companyName = employeeData?.company?.name || employeeData?.CompanyName || 'Company Portal';
+  const profileSummary = employeeData?.profileSummary || employeeData?.ProfileSummary || 'No professional summary provided.';
 
   return (
     <div style={{ padding: '2.5rem', maxWidth: '1200px', margin: 'auto', fontFamily: "'Inter', system-ui, sans-serif", background: '#f4f6f9', minHeight: '100vh', color: '#333' }}>
@@ -74,6 +75,14 @@ export default function EmployeeDashboard({ onLogout }) {
           <p style={{ margin: '4px 0 0 0', color: '#64748b', fontWeight: '500' }}>🏢 {companyName} &bull; 📍 {branchName}</p>
         </div>
         <button onClick={onLogout} style={{ padding: '0.65rem 1.4rem', background: '#ef4444', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>Logout</button>
+      </div>
+
+      {/* Professional Summary (NEW) */}
+      <div style={{ background: '#ffffff', padding: '2rem', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.03)', marginBottom: '2rem' }}>
+        <h2 style={{ marginTop: 0, color: '#1e293b', fontSize: '1.25rem', marginBottom: '0.75rem' }}>🎯 Professional Summary</h2>
+        <p style={{ color: '#475569', fontSize: '1.05rem', lineHeight: '1.6', margin: 0, background: '#f8fafc', padding: '1.25rem', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+          {profileSummary}
+        </p>
       </div>
 
       {/* Company & Branch Info Overview Card */}
@@ -105,9 +114,9 @@ export default function EmployeeDashboard({ onLogout }) {
         </div>
       </div>
 
-      {/* Vacation Balances Cards (Showing All Years with Year Badges) */}
+      {/* Vacation Balances Cards */}
       <div style={{ background: '#ffffff', padding: '2rem', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.03)', marginBottom: '2rem' }}>
-        <h2 style={{ marginTop: 0, color: '#1e293b', fontSize: '1.25rem', marginBottom: '1.25rem' }}>📊 My Vacation Balances (All Years)</h2>
+        <h2 style={{ marginTop: 0, color: '#1e293b', fontSize: '1.25rem', marginBottom: '1.25rem' }}>📉 My Vacation Balances (All Years)</h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '1.25rem' }}>
           {balances.map((bal, idx) => {
             const total = bal.balance ?? bal.Balance ?? 0;
@@ -141,7 +150,7 @@ export default function EmployeeDashboard({ onLogout }) {
 
       {/* Vacation History Table */}
       <div style={{ background: '#ffffff', padding: '2rem', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
-        <h2 style={{ marginTop: 0, color: '#1e293b', fontSize: '1.25rem', marginBottom: '1.25rem' }}>📋 My Vacation History</h2>
+        <h2 style={{ marginTop: 0, color: '#1e293b', fontSize: '1.25rem', marginBottom: '1.25rem' }}>⏳ My Vacation History</h2>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', background: '#fff', borderRadius: '8px', overflow: 'hidden' }}>
             <thead>
@@ -197,7 +206,6 @@ export default function EmployeeDashboard({ onLogout }) {
           </table>
         </div>
       </div>
-
     </div>
   );
 }

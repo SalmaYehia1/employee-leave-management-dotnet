@@ -1,5 +1,6 @@
+using System;
+using System.IO;
 using Hangfire;
-
 using Microsoft.EntityFrameworkCore;
 using EmployeeLeaveManagement.Services.Hubs;
 using EmployeeLeaveManagement.Repository;
@@ -11,10 +12,19 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using Qdrant.Client;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // API Controllers with ReferenceHandler to ignore object cycles
+builder.Services.AddHttpClient<IOllamaAiService, OllamaAiService>();
+
+// FIX: Correctly map the interface to the implementation
+builder.Services.AddScoped<ISemanticSearchService, SemanticSearchService>();
+
+// Qdrant Registration
+builder.Services.AddSingleton(new QdrantClient("localhost", 6334));
+
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
@@ -31,7 +41,7 @@ builder.Services.AddCors(options =>
               .AllowCredentials();
     });
 });
-
+builder.Services.AddMemoryCache();
 builder.Services.AddSignalR();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -81,17 +91,21 @@ builder.Services.AddAuthentication(options =>
 
 var app = builder.Build();
 
+// Wipe database, run migrations, and seed fresh data on startup
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
     try
     {
         var context = services.GetRequiredService<AppDbContext>();
-        var env = services.GetRequiredService<IWebHostEnvironment>();
         var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
+        var qdrantClient = services.GetRequiredService<QdrantClient>();
+        var ollamaService = services.GetRequiredService<IOllamaAiService>();
+        
+        await context.Database.EnsureDeletedAsync();
         await context.Database.MigrateAsync();
-        var seedFolder = Path.Combine(env.ContentRootPath, "SeedData");
-        await DataSeeder.SeedAsync(context, seedFolder, userManager);
+        
+        await DataSeeder.SeedAsync(context, userManager, qdrantClient, ollamaService);
     }
     catch (Exception ex)
     {
@@ -117,5 +131,6 @@ RecurringJob.AddOrUpdate<ILeaveAccrualService>(
     "yearly-balance-reset",
     service => service.ProcessYearlyResetAsync(),
     Cron.Yearly(1, 1));
+
 app.MapControllers();
 app.Run();
