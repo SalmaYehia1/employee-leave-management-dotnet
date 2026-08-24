@@ -37,7 +37,7 @@ export default function AdminDashboard({ onLogout }) {
 
   useEffect(() => {
     const connection = new signalR.HubConnectionBuilder()
-      .withUrl(API.defaults.baseURL ? API.defaults.baseURL.replace('/api', '/vacationHub') : 'http://localhost:5000/vacationHub', {
+      .withUrl(API.defaults.baseURL ? API.defaults.baseURL.replace('/api', '/vacationHub') : '/vacationHub', {
         accessTokenFactory: () => localStorage.getItem('token')
       })
       .withAutomaticReconnect()

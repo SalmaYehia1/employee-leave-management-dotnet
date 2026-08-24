@@ -1,10 +1,11 @@
 using System;
 using System.IO;
+using Hangfire.Dashboard;
 using Hangfire;
+using EmployeeLeaveManagement.Services;
 using Microsoft.EntityFrameworkCore;
 using EmployeeLeaveManagement.Services.Hubs;
 using EmployeeLeaveManagement.Repository;
-using EmployeeLeaveManagement.Services;
 using EmployeeLeaveManagement.Services.Factories;
 using EmployeeLeaveManagement.Domain;
 using System.Text.Json.Serialization;
@@ -13,6 +14,10 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Qdrant.Client;
+using Microsoft.Extensions.Logging;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,7 +28,9 @@ builder.Services.AddHttpClient<IOllamaAiService, OllamaAiService>();
 builder.Services.AddScoped<ISemanticSearchService, SemanticSearchService>();
 
 // Qdrant Registration
-builder.Services.AddSingleton(new QdrantClient("localhost", 6334));
+var qdrantHost = builder.Configuration["Qdrant:Host"] ?? "localhost";
+var qdrantPort = builder.Configuration.GetValue<int>("Qdrant:Port", 6334);
+builder.Services.AddSingleton(new QdrantClient(qdrantHost, qdrantPort));
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -125,7 +132,10 @@ app.UseCors("AllowReactApp");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapHub<VacationHub>("/vacationHub");
-app.UseHangfireDashboard("/hangfire");
+app.UseHangfireDashboard("/hangfire", new DashboardOptions
+{
+    Authorization = new[] { new HangfireAuthorizationFilter() }
+});
 
 RecurringJob.AddOrUpdate<ILeaveAccrualService>(
     "yearly-balance-reset",
@@ -134,3 +144,7 @@ RecurringJob.AddOrUpdate<ILeaveAccrualService>(
 
 app.MapControllers();
 app.Run();
+
+public class HangfireAuthorizationFilter : IDashboardAuthorizationFilter {
+    public bool Authorize(DashboardContext context) => true;
+}

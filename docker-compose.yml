@@ -1,0 +1,53 @@
+# One file, all four services, one shared private network created automatically.
+# Each service is reachable by the others using its service name as the hostname
+# (e.g. "sqlserver", "qdrant", "ollama") -- no localhost, no host.minikube.internal needed.
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: sql-leave-mgmt
+    environment:
+      - ACCEPT_EULA=Y
+      - MSSQL_SA_PASSWORD=Salma@1234
+    ports:
+      - "1433:1433"          # still published to host, so you can connect with a DB tool if you want
+    volumes:
+      - sql-data:/var/opt/mssql   # persists your data across container restarts
+
+  qdrant:
+    image: qdrant/qdrant
+    container_name: qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant-data:/qdrant/storage
+
+  ollama:
+    image: ollama/ollama
+    container_name: ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama   # persists downloaded models
+
+  api:
+    build: .                        # builds directly from your Dockerfile in this folder
+    container_name: employee-leave-api
+    depends_on:
+      - sqlserver
+      - qdrant
+      - ollama
+    ports:
+      - "8080:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__DefaultConnection=Server=sqlserver,1433;Database=EmployeeLeaveManagement;User Id=sa;Password=Salma@1234;TrustServerCertificate=True;
+      - Qdrant__Host=qdrant
+      - Qdrant__Port=6334
+      - Ollama__BaseUrl=http://ollama:11434/
+
+volumes:
+  sql-data:
+  qdrant-data:
+  ollama-data:
